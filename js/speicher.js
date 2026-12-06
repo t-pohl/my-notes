@@ -5,6 +5,8 @@
 //   ordner     {id, name, eltern (id | null = oberste Ebene), erstellt}
 //   dokumente  {id, titel (je Ordner eindeutig), ordner (id | null), erstellt, geaendert,
 //               quelle (SHA-256 des Originals), bytes (Groesse des Originals),
+//               datei? (nur nach dem Re-Import eines bearbeitbaren PDFs: SHA-256 der importierten Datei, quelle ist
+//                       dann das zerlegte Original; beides zaehlt als "liegt hier schon"),
 //               seiten: [{id, art: 'quelle', index, w, h} | {id, art: 'neu', vorlage: 'kariert', w, h}]
 //                       (w, h: Groesse der angezeigten Seite in pt, nach /Rotate; Reihenfolge = Reihenfolge im Dokument),
 //               vorschau (ArrayBuffer, JPEG der ersten Seite),
@@ -103,12 +105,14 @@ export async function dokumenteIn(ordner) {
   if (ordner === null) return (await dokumenteAlle()).filter(d => d.ordner === null);
   return tx('dokumente', 'readonly', t => erledigt(t.objectStore('dokumente').index('ordner').getAll(ordner)));
 }
-// Neues Dokument mit seinem Original (Original nur, wenn es noch nicht da ist)
-export async function dokumentAnlegen(dok, original) {
-  return tx(['dokumente', 'originale'], 'readwrite', async t => {
+// Neues Dokument mit seinem Original (Original nur, wenn es noch nicht da ist) und Notizen ([[seitenId, striche]],
+// Re-Import), alles in einem Schritt
+export async function dokumentAnlegen(dok, original, notizen = []) {
+  return tx(['dokumente', 'originale', 'notizen'], 'readwrite', async t => {
     const o = t.objectStore('originale');
     if (original && !(await erledigt(o.count(dok.quelle)))) await erledigt(o.put(original, dok.quelle));
     await erledigt(t.objectStore('dokumente').add(dok));
+    for (const [seitenId, striche] of notizen) t.objectStore('notizen').put({striche: striche.map(packen)}, [dok.id, seitenId]);
     return dok;
   });
 }

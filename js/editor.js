@@ -1,5 +1,6 @@
 // Editor von myNotes: Kopfzeile wie bei den Tafelbildern (tinte/), aber die Reiter sind die offenen Dokumente (Titel
-// und x), links der Home-Knopf (zur Ordneransicht, die Reiter bleiben offen), rechts Stift, Laser und Plus.
+// und x), links der Home-Knopf (zur Ordneransicht, die Reiter bleiben offen), rechts Stift, Laser, Plus und Export
+// (TafelDialog: "Alle Seiten" oder "Nur diese Seite", export.js).
 // Ein Reiter haelt seine Seiten-Elemente, auch wenn ein anderer aktiv ist: Striche und Rueckgaengig-Verlauf
 // ueberstehen den Wechsel. Gezeichnet (pdf.js) wird nur im aktiven Dokument (render.js), geladen ist nur dessen PDF.
 // Gespeichert wird wie bei TafelSpeicher: 0,4 s nach jeder Aenderung (tafel-schrift) und sofort beim Verlassen,
@@ -10,6 +11,7 @@ import * as Seiten from './seiten.js';
 import * as Render from './render.js';
 import {oeffnen} from './pdf.js';
 import {groessenNachtragen} from './import.js';
+import {exportieren, dateiname} from './export.js';
 
 const SPEICHERN_MS = 400, SITZUNG_MS = 300;
 const wurzel = document.documentElement;
@@ -277,6 +279,24 @@ export async function ausblenden() {
 // Vor dem Neuladen (neue Version, offline.js): alles schreiben
 export const sichern = () => allesSichern();
 
+/* ------------------------------------------------------------ Export (tinte/dialog.js) */
+
+// Erst speichern, dann aus der Ablage exportieren (dieselben Float32-Punkte wie nach einem Re-Import)
+async function exportErstellen(umfang) {
+  const r = aktiv, D = window.TafelDialog;
+  if (!r || !r.seiten) throw new Error('Kein Dokument offen.');
+  const n = Seiten.aktuelleNummer(), f = r.seiten[n];
+  D.verdecken('PDF wird erstellt …');
+  D.dialog.querySelectorAll('.export-start').forEach(b => { b.disabled = true; });
+  await speichern();
+  const dok = await S.dokumentHolen(r.id);
+  if (!dok) throw new Error('Das Dokument gibt es nicht mehr.');
+  const nur = umfang === 'diese' ? f.dataset.seite : null;
+  const {bytes, hinweis} = await exportieren(dok, {nur, fortschritt: D.verdecken});
+  melden(hinweis);
+  return new File([bytes], dateiname(dok.titel, nur ? n + 1 : 0), {type: 'application/pdf'});
+}
+
 // Einmal nach DOMContentLoaded (app.js): Reiterleiste (tinte/reiter.js), Home-Knopf, Groessenwechsel.
 // zurueck(ordner): zur Ordneransicht (app.js setzt die Adresse)
 export function start(zurueck) {
@@ -285,6 +305,13 @@ export function start(zurueck) {
     titel: ['Voriges Dokument', 'Nächstes Dokument'],
     blaettern(d) { const r = reiter[reiter.indexOf(aktiv) + d]; if (r) wechseln(r, 'schritt'); }});
   document.querySelector('.folien-home').addEventListener('click', () => verlassen(aktiv ? aktiv.dok.ordner : null));
+  if (window.TafelDialog) {
+    window.TafelDialog.anmelden({
+      knoepfe: () => [['alle', `Alle Seiten <small>(${aktiv && aktiv.seiten ? aktiv.seiten.length : 0})</small>`],
+        ['diese', `Nur diese Seite <small>(${Seiten.aktuelleNummer() + 1})</small>`]],
+      erstellen: exportErstellen,
+    });
+  }
   const bereich = document.querySelector('main.folien');
   let uhr = 0;
   new ResizeObserver(() => { clearTimeout(uhr); uhr = setTimeout(() => { if (sichtbar()) Render.zeichnen(); }, 150); })

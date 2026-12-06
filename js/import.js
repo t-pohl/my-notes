@@ -1,10 +1,14 @@
 // PDFs importieren: Original pruefen und ablegen (SHA-256, doppelte nur einmal), Seiten zaehlen, Vorschau der ersten
 // Seite. Dasselbe PDF zweimal in denselben Ordner gibt es nicht (in einen anderen schon: eigene Notizen je Klasse);
-// ein anderes PDF mit schon vergebenem Titel heisst "Titel (2)". Bearbeitbare myNotes-PDFs (Anhang mynotes.json)
-// werden spaeter hier zerlegt (Phase 4).
+// ein anderes PDF mit schon vergebenem Titel heisst "Titel (2)".
+// Bearbeitbare myNotes-PDFs (Anhang mynotes.json, export.js) werden zerlegt: Original ohne Tinte und Plus-Seiten,
+// die Striche wieder als Notizen (bearbeitbar). Passt das PDF nicht mehr zum Anhang (mit einem anderen Programm
+// veraendert), wird es normal importiert, die Tinte bleibt eingebrannt (Hinweis). Ob ein Anhang da ist, fragt pdf.js
+// (billig); pdf-lib wird nur dann geladen.
 import {oeffnen} from './pdf.js';
 import {dokumentAnlegen, dokumenteIn, neueId} from './speicher.js';
 import {freierTitel} from './namen.js';
+import {zerlegen, ANHANG} from './export.js';
 
 const VORSCHAU_BREITE = 480;   // px; Kachel ~ 260 px breit, auf dem iPad doppelt dicht
 
@@ -61,30 +65,78 @@ const titelAus = name => name.replace(/\.pdf$/i, '').trim() || 'Ohne Titel';
 // Schon im Ordner (dasselbe PDF): kein Fehler im eigentlichen Sinn, die Meldung ist nur ein Hinweis
 export class SchonDa extends Error {}
 
-// Eine Datei (File) in den Ordner (id | null) importieren. -> Dokument; Fehler mit lesbarer Meldung (SchonDa: liegt
-// dort schon)
+async function mitAnhang(doc) {                        // pdf.js 6: Map Name -> {filename, ...} oder null
+  const a = await doc.getAttachments().catch(() => null);
+  const liste = a instanceof Map ? [...a.values()] : Object.values(a || {});
+  return liste.some(x => x && x.filename === ANHANG);
+}
+
+// Ein Strich aus dem Anhang (fremde Datei: nur, was TafelStift kennt, und nur gueltige Werte)
+function strichPruefen(s) {
+  if (!s || typeof s.farbe !== 'string' || !/^#[0-9a-f]{6}$/i.test(s.farbe) || !(s.breite > 0 && s.breite < 1)
+      || !Array.isArray(s.pkte)) return null;
+  const pkte = s.pkte.filter(p => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1]) && Math.abs(p[0]) < 1e3
+    && Math.abs(p[1]) < 1e3).map(p => [p[0], p[1]]);
+  return pkte.length ? {farbe: s.farbe.toLowerCase(), breite: s.breite, ...(s.marker ? {marker: true} : {}), pkte} : null;
+}
+
+// PDF oeffnen (pdf.js); Fehler mit lesbarer Meldung
+async function oeffnenLesbar(daten, name) {
+  const aufgabe = oeffnen(daten);
+  try { return {aufgabe, doc: await aufgabe.promise}; }
+  catch (e) {
+    aufgabe.destroy();
+    if (e && e.name === 'PasswordException') throw new Error(`${name}: ist mit einem Passwort geschützt.`);
+    throw new Error(`${name}: lässt sich nicht öffnen (${e && e.message || e}).`);
+  }
+}
+
+// Eine Datei (File) in den Ordner (id | null) importieren. -> {dok, hinweis}; Fehler mit lesbarer Meldung (SchonDa:
+// liegt dort schon). hinweis: Notizen wieder bearbeitbar bzw. eingebrannt (bearbeitbares PDF), sonst ''
 export async function importieren(datei, ordner) {
   const daten = new Uint8Array(await datei.arrayBuffer());
   if (!istPdf(daten)) throw new Error(`${datei.name}: ist kein PDF.`);
   const hash = await sha256(daten), hier = await dokumenteIn(ordner);
-  const da = hier.find(d => d.quelle === hash);
+  const da = hier.find(d => d.quelle === hash || d.datei === hash);
   if (da) throw new SchonDa(`${datei.name}: liegt hier schon${da.titel === titelAus(datei.name) ? '' : ` als „${da.titel}“`}.`);
-  const aufgabe = oeffnen(daten);
-  let doc;
-  try { doc = await aufgabe.promise; }
-  catch (e) {
-    aufgabe.destroy();
-    if (e && e.name === 'PasswordException') throw new Error(`${datei.name}: ist mit einem Passwort geschützt.`);
-    throw new Error(`${datei.name}: lässt sich nicht öffnen (${e && e.message || e}).`);
-  }
+  let {aufgabe, doc} = await oeffnenLesbar(daten, datei.name);
   try {
-    const n = doc.numPages, jetzt = Date.now();
-    const titel = freierTitel(titelAus(datei.name), hier.map(d => d.titel));
-    const dok = {id: neueId(), titel, ordner, erstellt: jetzt, geaendert: jetzt, quelle: hash, bytes: daten.byteLength,
-      seiten: await seitenGroessen(doc, n),
-      vorschau: await vorschau(doc), gesichert: null};
-    try { await dokumentAnlegen(dok, daten.buffer); }
+    let original = daten, quelle = hash, titel = titelAus(datei.name), hinweis = '', z = null;
+    if (await mitAnhang(doc)) {
+      z = await zerlegen(daten).catch(err => { console.warn('Zerlegen fehlgeschlagen', err); return {eingebrannt: true}; });
+      if (z && !z.eingebrannt) {
+        const neu = await oeffnenLesbar(z.original, datei.name);
+        if (neu.doc.numPages !== z.seiten.filter(s => s.art === 'quelle').length) { neu.aufgabe.destroy(); z = {eingebrannt: true}; }
+        else {
+          aufgabe.destroy();
+          ({aufgabe, doc} = neu);
+          original = z.original; quelle = await sha256(original);
+          titel = titel.replace(/\s+\d{4}-\d{2}-\d{2}$/, '') || titel;
+          hinweis = `${datei.name}: Notizen wieder bearbeitbar.`;
+        }
+      }
+      if (z && z.eingebrannt) {
+        z = null;
+        hinweis = `${datei.name}: Notizen eingebrannt, nicht mehr bearbeitbar (das PDF wurde nach dem Export verändert).`;
+      }
+    }
+    const jetzt = Date.now();
+    titel = freierTitel(titel, hier.map(d => d.titel));
+    let seiten, notizen = [];
+    if (z) {
+      seiten = [];
+      for (const [i, s] of z.seiten.entries()) {
+        const e = s.art === 'quelle' ? {id: neueId(), art: 'quelle', index: s.index, ...await groesse(doc, s.index)}
+          : {id: neueId(), art: 'neu', vorlage: 'kariert', w: Number(s.w) || 595.2756, h: Number(s.h) || 841.8898};
+        seiten.push(e);
+        const striche = (Array.isArray(z.striche[i]) ? z.striche[i] : []).map(strichPruefen).filter(Boolean);
+        if (striche.length) notizen.push([e.id, striche]);
+      }
+    } else seiten = await seitenGroessen(doc, doc.numPages);
+    const dok = {id: neueId(), titel, ordner, erstellt: jetzt, geaendert: jetzt, quelle, bytes: original.byteLength,
+      ...(quelle !== hash ? {datei: hash} : {}), seiten, vorschau: await vorschau(doc), gesichert: null};
+    try { await dokumentAnlegen(dok, original.buffer.slice(original.byteOffset, original.byteOffset + original.byteLength), notizen); }
     catch (e) { throw new Error(`${datei.name}: lässt sich nicht speichern (${e && e.message || e}).`); }
-    return dok;
+    return {dok, hinweis};
   } finally { aufgabe.destroy(); }
 }

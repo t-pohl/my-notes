@@ -293,18 +293,21 @@ async function dateienImportieren(dateien) {
   if (!dateien.length) { melden('Keine PDF-Datei dabei.', true); return; }
   if (importLaeuft) { melden('Ein Import läuft noch.', true); return; }
   importLaeuft = true;
-  const ziel = ordner, fehler = [], schonDa = [];
+  const ziel = ordner, fehler = [], hinweise = [];
   let ok = 0;
   try {
     for (const [i, d] of dateien.entries()) {
       melden(`Importiere ${i + 1}/${dateien.length}: ${d.name} …`);
-      try { await importieren(d, ziel); ok++; }
-      catch (err) { (err instanceof SchonDa ? schonDa : fehler).push(err.message || String(err)); }
+      try {
+        const {hinweis} = await importieren(d, ziel);
+        ok++;
+        if (hinweis) hinweise.push(hinweis);
+      } catch (err) { (err instanceof SchonDa ? hinweise : fehler).push(err.message || String(err)); }
       if (ziel === ordner) await zeichnen();
     }
   } finally { importLaeuft = false; }
   const text = ok ? `${zahl(ok, 'PDF', 'PDFs')} importiert.` : '';
-  melden([text, ...schonDa, ...fehler].filter(Boolean).join(' '), fehler.length > 0);
+  melden([text, ...hinweise, ...fehler].filter(Boolean).join(' '), fehler.length > 0);
   if (ok) { await dauerhaftErbitten(); speicherAnzeigen(); }
 }
 
