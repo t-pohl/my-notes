@@ -80,6 +80,17 @@ function strichPruefen(s) {
   return pkte.length ? {farbe: s.farbe.toLowerCase(), breite: s.breite, ...(s.marker ? {marker: true} : {}), pkte} : null;
 }
 
+// Erkannte Handschrift aus dem Anhang: [[Fingerabdruck, Text]] und Kaesten {s, x, y, w, h} (nur gueltige Werte)
+function ocrPruefen(ocr) {
+  return (Array.isArray(ocr) ? ocr : []).filter(e => Array.isArray(e) && typeof e[0] === 'string' && e[0].length < 64
+    && typeof e[1] === 'string' && e[1].length < 4000).map(([fp, text]) => [fp, text]);
+}
+function textePruefen(texte) {
+  return (Array.isArray(texte) ? texte : []).filter(t => t && typeof t.s === 'string' && t.s.length < 4000
+    && ['x', 'y', 'w', 'h'].every(k => Number.isFinite(t[k]) && Math.abs(t[k]) < 1e3))
+    .map(({s, x, y, w, h}) => ({s, x, y, w, h}));
+}
+
 // PDF oeffnen (pdf.js); Fehler mit lesbarer Meldung
 async function oeffnenLesbar(daten, name) {
   const aufgabe = oeffnen(daten);
@@ -130,7 +141,8 @@ export async function importieren(datei, ordner) {
           : {id: neueId(), art: 'neu', vorlage: 'kariert', w: Number(s.w) || 595.2756, h: Number(s.h) || 841.8898};
         seiten.push(e);
         const striche = (Array.isArray(z.striche[i]) ? z.striche[i] : []).map(strichPruefen).filter(Boolean);
-        if (striche.length) notizen.push([e.id, striche]);
+        const ocr = ocrPruefen(z.ocr[i]);
+        if (striche.length) notizen.push([e.id, {striche, ...(ocr.length ? {ocr, texte: textePruefen(z.texte[i])} : {})}]);
       }
     } else seiten = await seitenGroessen(doc, doc.numPages);
     const dok = {id: neueId(), titel, ordner, erstellt: jetzt, geaendert: jetzt, quelle, bytes: original.byteLength,

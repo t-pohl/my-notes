@@ -3,8 +3,10 @@
 // (TafelDialog: "Alle Seiten" oder "Nur diese Seite", export.js).
 // Ein Reiter haelt seine Seiten-Elemente, auch wenn ein anderer aktiv ist: Striche und Rueckgaengig-Verlauf
 // ueberstehen den Wechsel. Gezeichnet (pdf.js) wird nur im aktiven Dokument (render.js), geladen ist nur dessen PDF.
-// Gespeichert wird wie bei TafelSpeicher: 0,4 s nach jeder Aenderung (tafel-schrift) und sofort beim Verlassen,
-// beim Schliessen eines Reiters und wenn die App in den Hintergrund geht. Offene Reiter: Sitzung 'editor'.
+// Gespeichert wird wie bei TafelSpeicher: 0,4 s nach jeder Aenderung (tafel-schrift, tafel-ocr) und sofort beim
+// Verlassen, beim Schliessen eines Reiters und wenn die App in den Hintergrund geht. Offene Reiter: Sitzung 'editor'.
+// Handschrift-Erkennung (tinte/schrift.js, nur mit Geraete-Code): Ergebnisse je Seite mit den Strichen gespeichert,
+// dazu die Kaesten fuer die unsichtbare Textebene des Exports.
 // Erst nach DOMContentLoaded benutzen (start()): Die tinte-Skripte laufen nach den Modulen.
 import * as S from './speicher.js';
 import * as Seiten from './seiten.js';
@@ -23,7 +25,7 @@ let geladen = null;               // PDF des aktiven Reiters: {id, aufgabe, doc}
 let wahl = 0;                     // laufende Nummer: nur die juengste Aktivierung zeigt etwas
 let reiterLeiste = null, sitzungGelesen = null, verlassen = () => {};
 const reiterVon = new WeakMap();  // Seiten-Element -> Reiter
-const T = () => window.TafelStift, L = () => window.TafelLaser;
+const T = () => window.TafelStift, L = () => window.TafelLaser, SCHRIFT = () => window.TafelSchrift;
 const dokHref = (id, seite) => `#/dok/${encodeURIComponent(id)}${seite ? `/${seite + 1}` : ''}`;
 const e = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 
@@ -36,19 +38,44 @@ function melden(text) {
 
 /* ------------------------------------------------------------ Speichern */
 
-const schmutzig = new Set();      // Seiten-Elemente mit ungespeicherten Strichen
+const schmutzig = new Set();      // Seiten-Elemente mit ungespeicherten Strichen oder neuer Erkennung
+const ocrStand = new WeakMap();   // Seite -> erkannte Handschrift wie zuletzt gespeichert oder geladen (JSON)
 let speicherUhr = 0, kette = Promise.resolve();
+const spaeterSpeichern = () => { clearTimeout(speicherUhr); speicherUhr = setTimeout(speichern, SPEICHERN_MS); };
+
+// Punkte sofort nach jeder Aenderung auf Float32 runden, wie sie in der Ablage liegen: Fingerabdruecke der
+// Handschrift-Erkennung (Form der Zeile) und der Export sind dann vor und nach dem Neuladen dieselben
+function runden(liste) {
+  for (const s of liste || []) for (const p of s.pkte) { p[0] = Math.fround(p[0]); p[1] = Math.fround(p[1]); }
+}
 
 document.addEventListener('tafel-schrift', () => {
   const f = window.TafelFolien.folie();
   if (!f || !reiterVon.has(f)) return;
-  Seiten.wachsen(f, new Map(T().alle()).get(f));
+  const liste = new Map(T().alle()).get(f);
+  runden(liste);
+  Seiten.wachsen(f, liste);
   schmutzig.add(f);
-  clearTimeout(speicherUhr);
-  speicherUhr = setTimeout(speichern, SPEICHERN_MS);
+  spaeterSpeichern();
 });
 
-// Alle ungespeicherten Striche schreiben (der Reihe nach, nie zwei Schreibvorgaenge gleichzeitig)
+// Erkannte Handschrift der jetzigen Zeilen einer Seite: [[Fingerabdruck, Text]] oder undefined
+const ocrVon = f => { const o = SCHRIFT() && SCHRIFT().sichern(f); return o && o.length ? o : undefined; };
+// Ihre Kaesten fuer den Export in Anteilen der Seite (TafelSchrift rechnet in px des Rahmens)
+function texteVon(f) {
+  const b = window.TafelFolien.basis(f);
+  return SCHRIFT().texte(f, b.breite, b.hoehe)
+    .map(t => ({s: t.s, x: t.x / b.breite, y: t.y / b.hoehe, w: t.w / b.breite, h: t.h / b.hoehe}));
+}
+// Neue Ergebnisse (TafelSchrift erkennt auch Seiten anderer Reiter): Seiten mit geaenderter Erkennung vormerken
+function ocrAbgleichen() {
+  for (const r of reiter) for (const f of r.seiten || []) {
+    if (JSON.stringify(ocrVon(f) || null) !== (ocrStand.get(f) || 'null')) schmutzig.add(f);
+  }
+}
+document.addEventListener('tafel-ocr', () => { ocrAbgleichen(); if (schmutzig.size) spaeterSpeichern(); });
+
+// Alle ungespeicherten Notizen schreiben (der Reihe nach, nie zwei Schreibvorgaenge gleichzeitig)
 export function speichern() {
   clearTimeout(speicherUhr);
   if (!schmutzig.size) return kette;
@@ -57,7 +84,10 @@ export function speichern() {
     const r = reiterVon.get(f);
     if (!r) continue;
     if (!jeDok.has(r.id)) jeDok.set(r.id, []);
-    jeDok.get(r.id).push([f.dataset.seite, (alle.get(f) || []).map(s => ({...s}))]);
+    const ocr = ocrVon(f);
+    ocrStand.set(f, JSON.stringify(ocr || null));
+    jeDok.get(r.id).push([f.dataset.seite, {striche: (alle.get(f) || []).map(s => ({...s})),
+      ...(ocr ? {ocr, texte: texteVon(f)} : {})}]);
   }
   schmutzig.clear();
   kette = kette.then(async () => {
@@ -124,8 +154,11 @@ async function aufbauen(r, doc) {
     return f;
   });
   r.seiten.forEach(f => {
-    const s = notizen.get(f.dataset.seite);
-    if (s && s.length) { T().laden(f, s); Seiten.wachsen(f, s); }
+    const n = notizen.get(f.dataset.seite);
+    if (!n) return;
+    if (n.striche.length) { T().laden(f, n.striche); Seiten.wachsen(f, n.striche); }
+    if (n.ocr && SCHRIFT()) SCHRIFT().laden(f, n.ocr);
+    ocrStand.set(f, JSON.stringify(n.ocr || null));
   });
 }
 
@@ -281,13 +314,16 @@ export const sichern = () => allesSichern();
 
 /* ------------------------------------------------------------ Export (tinte/dialog.js) */
 
-// Erst speichern, dann aus der Ablage exportieren (dieselben Float32-Punkte wie nach einem Re-Import)
+// Fehlende Handschrift hoechstens 3 s nachholen (nur mit Geraete-Code), speichern, dann aus der Ablage exportieren
+// (dieselben Float32-Punkte wie nach einem Re-Import)
 async function exportErstellen(umfang) {
   const r = aktiv, D = window.TafelDialog;
   if (!r || !r.seiten) throw new Error('Kein Dokument offen.');
   const n = Seiten.aktuelleNummer(), f = r.seiten[n];
   D.verdecken('PDF wird erstellt …');
   D.dialog.querySelectorAll('.export-start').forEach(b => { b.disabled = true; });
+  if (SCHRIFT()) await SCHRIFT().nachholen(umfang === 'diese' ? [f] : r.seiten, D.verdecken);
+  ocrAbgleichen();
   await speichern();
   const dok = await S.dokumentHolen(r.id);
   if (!dok) throw new Error('Das Dokument gibt es nicht mehr.');

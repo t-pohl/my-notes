@@ -101,11 +101,22 @@ export function melden({wechsel, plus}) { beimWechsel = wechsel; beimPlus = plus
 export const aktuelleNummer = () => aktuell;
 export const alle = () => seiten.slice();
 
-// Rahmen der Striche: der Kasten, eine Seitenhoehe hoch (Plus-Seiten sind laenger)
+// Rahmen der Striche: der Kasten, eine Seitenhoehe hoch (Plus-Seiten sind laenger). Nicht zu sehen (Seite eines
+// anderen Reiters, Editor ausgeblendet): Seitenformat in der zuletzt gemessenen Breite - TafelSchrift bildet die
+// Zeilen auch dieser Seiten in px, das Format muss stimmen und die Groesse ungefaehr.
+let breiteZuletzt = 1000;
 function basis(f) {
-  const r = (f && f.isConnected ? kasten(f) : bereich).getBoundingClientRect(), e = f && eintraege.get(f);
-  const hoehe = e && f.isConnected ? r.width * e.h / e.w : r.height;
-  return {links: r.left, oben: r.top, breite: r.width || 1, hoehe: hoehe || 1};
+  const e = f && eintraege.get(f);
+  if (!e) {
+    const r = bereich.getBoundingClientRect();
+    return {links: r.left, oben: r.top, breite: r.width || 1, hoehe: r.height || 1};
+  }
+  const r = f.isConnected ? kasten(f).getBoundingClientRect() : null;
+  if (r && r.width > 0) {
+    breiteZuletzt = r.width;
+    return {links: r.left, oben: r.top, breite: r.width, hoehe: r.width * e.h / e.w};
+  }
+  return {links: 0, oben: 0, breite: breiteZuletzt, hoehe: breiteZuletzt * e.h / e.w};
 }
 
 window.TafelFolien = {

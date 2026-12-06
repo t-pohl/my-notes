@@ -1,16 +1,16 @@
 {
- "version": "662af1b4cb78c842",
+ "version": "250024530ff41722",
  "dateien": [
   {
    "url": "",
-   "hash": "1c09e9e37c74d4b4",
-   "bytes": 5960,
+   "hash": "c928af9fc7023116",
+   "bytes": 6839,
    "art": "seite"
   },
   {
    "url": "app.css",
-   "hash": "a7f3301ca46640e5",
-   "bytes": 10905,
+   "hash": "1bbd007de9a66cbb",
+   "bytes": 11761,
    "art": "datei"
   },
   {
@@ -39,26 +39,32 @@
   },
   {
    "url": "js/app.js",
-   "hash": "215cb20d8dc2a81b",
-   "bytes": 1970,
+   "hash": "ec209565d4e62728",
+   "bytes": 2049,
    "art": "datei"
   },
   {
    "url": "js/editor.js",
-   "hash": "f78bc8325c1f4b83",
-   "bytes": 13757,
+   "hash": "9fa4f464b658e5bf",
+   "bytes": 15947,
    "art": "datei"
   },
   {
    "url": "js/export.js",
-   "hash": "a94391a08ba456b9",
-   "bytes": 20586,
+   "hash": "dbe73ffca8673df6",
+   "bytes": 20689,
+   "art": "datei"
+  },
+  {
+   "url": "js/geraetecode.js",
+   "hash": "62f45cc6fadb4007",
+   "bytes": 2218,
    "art": "datei"
   },
   {
    "url": "js/import.js",
-   "hash": "3fbf3d61885b3bd6",
-   "bytes": 7305,
+   "hash": "fa05bab295de3b27",
+   "bytes": 8038,
    "art": "datei"
   },
   {
@@ -87,14 +93,14 @@
   },
   {
    "url": "js/seiten.js",
-   "hash": "c54f6342a90dd949",
-   "bytes": 6288,
+   "hash": "9f193631b8d673cf",
+   "bytes": 6773,
    "art": "datei"
   },
   {
    "url": "js/speicher.js",
-   "hash": "127177758e99af0b",
-   "bytes": 10722,
+   "hash": "2e2adb9e3ada882f",
+   "bytes": 11355,
    "art": "datei"
   },
   {
@@ -149,6 +155,12 @@
    "url": "tinte/reiter.js",
    "hash": "11f66d9fb8b23773",
    "bytes": 4694,
+   "art": "datei"
+  },
+  {
+   "url": "tinte/schrift.js",
+   "hash": "d5be7b64d7065bc6",
+   "bytes": 21654,
    "art": "datei"
   },
   {

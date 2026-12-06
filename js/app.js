@@ -6,6 +6,7 @@
 import * as Start from './start.js';
 import * as Editor from './editor.js';
 import {beimNeuladen} from './offline.js';
+import * as Geraetecode from './geraetecode.js';
 
 const bereit = new Promise(ok => addEventListener('DOMContentLoaded', ok, {once: true}));
 
@@ -39,7 +40,10 @@ addEventListener('keydown', e => {
   if (!Editor.sichtbar() && /^[slm]$/i.test(e.key) && !e.ctrlKey && !e.altKey && !e.metaKey) e.stopImmediatePropagation();
 }, true);
 
-bereit.then(() => Editor.start(ordner => { location.hash = Start.ordnerHref(ordner); }));
+bereit.then(() => {
+  Editor.start(ordner => { location.hash = Start.ordnerHref(ordner); });
+  Geraetecode.start();
+});
 beimNeuladen(() => Editor.sichern());
 addEventListener('hashchange', () => { Start.melden(''); folgen(); });
 addEventListener('pageshow', ev => { if (ev.persisted) folgen(); });

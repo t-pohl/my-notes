@@ -59,6 +59,18 @@ html { -webkit-tap-highlight-color: transparent; }
 .einstellungen { margin-top: 2.5rem; border-top: 1px solid #dbe2ea; padding-top: 1rem; color: #475569; font-size: .92rem; }
 .speicher-status { margin: .3rem 0; }
 .daten-hinweis { margin: .8rem 0 0; max-width: 46rem; line-height: 1.45; }
+/* Geraete-Code (js/geraetecode.js); wie .app-einrichten, aber auch in der Home-Bildschirm-App */
+.geraete-code { margin: 1rem 0; background: #fff; border: 1px solid #dbe2ea; border-radius: 12px; padding: .8rem 1.1rem;
+  max-width: 46rem; }
+.geraete-code summary { cursor: pointer; font-weight: 700; color: #1e3348; }
+.code-zustand { font-weight: 400; color: #475569; }
+.code-zustand[data-zustand=ok] { color: #0f5132; }
+.code-zustand[data-zustand=aus], .code-zustand[data-zustand=falsch] { color: #b91c1c; }
+.geraete-code p { margin: .6rem 0; line-height: 1.45; }
+.code-feld { display: block; width: 100%; box-sizing: border-box; font: .85rem/1.3 ui-monospace, monospace; padding: .5rem;
+  border: 1px solid #cbd5e1; border-radius: 8px; resize: vertical; }
+.code-meldung { color: #b91c1c; }
+.code-knoepfe { display: flex; gap: .6rem; margin-top: .6rem; }
 .ziehen-hinweis { position: fixed; inset: .8rem; z-index: 60; border: 3px dashed #135e66; border-radius: 18px;
   background: rgba(247, 248, 250, .92); display: flex; align-items: center; justify-content: center;
   font: 700 1.4rem/1.3 inherit; color: #135e66; pointer-events: none; }

@@ -11,7 +11,8 @@
 // PDF-Seite: max(1, ceil(groesstes y)).
 // Bearbeitbar (sobald eine Seite aus dem Original dabei ist): /MyNotesTinte [vor nach Ressourcen Inhalt] an jeder
 // Seite (unsere beiden Stroeme und was vorher unter /Resources und /Contents stand) und der Anhang mynotes.json
-// {format, version, titel, seiten: [{art, index | vorlage, w, h, pdf: Zahl der PDF-Seiten, striche, texte}]}.
+// {format, version, titel, seiten: [{art, index | vorlage, w, h, pdf: Zahl der PDF-Seiten, striche, texte, ocr?}]}
+// (ocr: erkannte Handschrift je Zeile wie in der Ablage, damit sie nach dem Re-Import nicht neu erkannt werden muss).
 // zerlegen() macht beim Re-Import genau das rueckgaengig (unsere Stroeme erkennt es an der Referenz oder, wenn ein
 // anderes Programm das PDF nur neu geschrieben hat, am Inhalt); passt etwas nicht (Seiten veraendert), bleibt die
 // Tinte eingebrannt.
@@ -224,12 +225,8 @@ function kurz(v) {
   return Number(f.toPrecision(9));
 }
 
-// Notizen eines Dokuments aus der Ablage: Map seitenId -> {striche, texte}
-async function notizenLaden(dokId) {
-  const out = new Map();
-  for (const [id, striche] of await S.notizenVon(dokId)) out.set(id, {striche, texte: []});
-  return out;
-}
+// Notizen eines Dokuments aus der Ablage: Map seitenId -> {striche, ocr, texte}
+const notizenLaden = dokId => S.notizenVon(dokId);
 
 // Ausgabe-Dokument mit den Seiten des Originals (indizes, in dieser Reihenfolge) und sonst nichts; alle Seiten in
 // der Reihenfolge des Originals: das Original selbst (behaelt Lesezeichen, Formulare ...). -> {pdf, quellSeiten}
@@ -248,8 +245,8 @@ async function grundlage(L, original, indizes, alle, bilder) {
 }
 
 // Dokument dok (aus der Ablage) als PDF. nur: id einer Seite (Nur diese Seite) oder null (alle).
-// fortschritt(text) meldet, woran gearbeitet wird; notizen: Map seitenId -> {striche, texte} statt der Ablage
-// (texte [{s, x, y, w, h}] in Anteilen der Seite wie die Striche: erkannte Handschrift, Phase 5). -> {bytes, hinweis}
+// fortschritt(text) meldet, woran gearbeitet wird; notizen: Map seitenId -> {striche, ocr?, texte} statt der Ablage
+// (texte [{s, x, y, w, h}]: erkannte Handschrift in Anteilen der Seite wie die Striche). -> {bytes, hinweis}
 export async function exportieren(dok, {nur = null, fortschritt = () => {}, notizen = null} = {}) {
   const L = await pdfLib();
   const original = await S.originalHolen(dok.quelle);
@@ -291,7 +288,8 @@ async function erzeugen(L, dok, original, notizen, eintraege, indizes, alle, bil
       const n = notizen.get(e.id) || leer;
       return {...(e.art === 'quelle' ? {art: 'quelle', index: j++} : {art: 'neu', vorlage: e.vorlage || 'kariert'}),
         w: e.w, h: e.h, pdf: seitenZahl(e, n),
-        striche: n.striche.map(s => ({...s, pkte: s.pkte.map(p => [kurz(p[0]), kurz(p[1])])})), texte: n.texte};
+        striche: n.striche.map(s => ({...s, pkte: s.pkte.map(p => [kurz(p[0]), kurz(p[1])])})), texte: n.texte,
+        ...(n.ocr && n.ocr.length ? {ocr: n.ocr} : {})};
     });
     await pdf.attach(new TextEncoder().encode(JSON.stringify({format: FORMAT, version: VERSION, titel: dok.titel, seiten})),
       ANHANG, {mimeType: 'application/json',
@@ -328,7 +326,7 @@ function aufraeumen(L, pdf) {
 }
 
 // Bearbeitbares myNotes-PDF zurueck in Original und Notizen. -> {original (Uint8Array), titel, seiten: [{art, index |
-// vorlage, w, h}], striche: [[...] je Seite], texte} oder null (kein Anhang: normales PDF) oder {eingebrannt: true}
+// vorlage, w, h}], striche, texte, ocr: je Seite, ungeprueft} oder null (kein Anhang: normales PDF) oder {eingebrannt: true}
 // (Anhang da, aber das PDF passt nicht mehr dazu, oder eine neuere Fassung).
 export async function zerlegen(bytes) {
   const L = await pdfLib(), N = L.PDFName.of, nein = {eingebrannt: true};
@@ -377,5 +375,5 @@ export async function zerlegen(bytes) {
   return {original: await pdf.save({updateFieldAppearances: false}), titel: d.titel,
     seiten: d.seiten.map(s => (s.art === 'quelle' ? {art: 'quelle', index: s.index, w: s.w, h: s.h}
       : {art: 'neu', vorlage: s.vorlage || 'kariert', w: s.w, h: s.h})),
-    striche: d.seiten.map(s => s.striche || []), texte: d.seiten.map(s => s.texte || [])};
+    striche: d.seiten.map(s => s.striche || []), texte: d.seiten.map(s => s.texte || []), ocr: d.seiten.map(s => s.ocr)};
 }

@@ -43,6 +43,16 @@ if (/^#\/dok\//.test(location.hash)) document.documentElement.classList.add('im-
           <li>Die App <b>„myNotes“</b> einmal mit Internet öffnen und warten, bis unten <b>„✓ Offline bereit“</b> steht.</li>
         </ol>
       </details>
+      <details class="geraete-code">
+        <summary>Handschrift-Erkennung: <span class="code-zustand">nicht eingerichtet</span></summary>
+        <p>Mit dem Geräte-Code von der Seite <em>Handschrift-Erkennung</em> der Schul-Website wird deine Stiftschrift
+          erkannt und im exportierten PDF durchsuchbar. Ohne Code verlässt nichts dieses Gerät.</p>
+        <textarea class="code-feld" rows="2" aria-label="Geräte-Code" placeholder="https://…#…" autocapitalize="off"
+          autocomplete="off" spellcheck="false"></textarea>
+        <p class="code-meldung" role="status" hidden></p>
+        <div class="code-knoepfe"><button type="button" class="knopf knopf-haupt code-speichern">Speichern</button>
+          <button type="button" class="knopf code-entfernen" hidden>Code entfernen</button></div>
+      </details>
       <p class="daten-hinweis">Deine Ordner, PDFs und Notizen liegen nur auf diesem Gerät, in dieser App (Safari und
         die App speichern getrennt). <b>Wer die App vom Home-Bildschirm löscht, löscht auch alles darin.</b>
         Wichtiges als PDF exportieren: Ein exportiertes PDF lässt sich wieder importieren und weiterbearbeiten.</p>
@@ -81,5 +91,6 @@ if (/^#\/dok\//.test(location.hash)) document.documentElement.classList.add('im-
 <script defer src="tinte/plus.js"></script>
 <script defer src="tinte/dialog.js"></script>
 <script defer src="tinte/pdf-tinte.js"></script>
+<script defer src="tinte/schrift.js"></script>
 </body>
 </html>

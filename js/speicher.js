@@ -12,8 +12,11 @@
 //               vorschau (ArrayBuffer, JPEG der ersten Seite),
 //               gesichert (Zeit der letzten NAS-Sicherung | null)}
 //   originale  SHA-256 -> ArrayBuffer des unveraenderten PDFs (dasselbe PDF zweimal importiert: nur einmal gespeichert)
-//   notizen    [dokId, seitenId] -> {striche: [{farbe, breite, marker?, pkte: Float32Array [x0, y0, x1, ...]}], ocr?}
-//               (Striche wie TafelStift sie haelt, Punkte als Anteile der Seite; Seiten ohne Striche: kein Eintrag)
+//   notizen    [dokId, seitenId] -> {striche: [{farbe, breite, marker?, pkte: Float32Array [x0, y0, x1, ...]}],
+//                                    ocr?: [[Fingerabdruck, Text]], texte?: [{s, x, y, w, h}]}
+//               (Striche wie TafelStift sie haelt, Punkte als Anteile der Seite; Seiten ohne Striche: kein Eintrag.
+//               ocr: erkannte Handschrift wie TafelSchrift.sichern sie liefert; texte: daraus die Kaesten fuer die
+//               unsichtbare Textebene des Exports, in Anteilen der Seite wie die Striche - nur mit ocr)
 //   sitzung    Schluessel -> Wert ('editor': {offen: [{id, seite}], aktiv})
 const NAME = 'mynotes', VERSION = 1;
 let verbindung = null;
@@ -105,14 +108,14 @@ export async function dokumenteIn(ordner) {
   if (ordner === null) return (await dokumenteAlle()).filter(d => d.ordner === null);
   return tx('dokumente', 'readonly', t => erledigt(t.objectStore('dokumente').index('ordner').getAll(ordner)));
 }
-// Neues Dokument mit seinem Original (Original nur, wenn es noch nicht da ist) und Notizen ([[seitenId, striche]],
-// Re-Import), alles in einem Schritt
+// Neues Dokument mit seinem Original (Original nur, wenn es noch nicht da ist) und Notizen ([[seitenId, {striche,
+// ocr?, texte?}]], Re-Import), alles in einem Schritt
 export async function dokumentAnlegen(dok, original, notizen = []) {
   return tx(['dokumente', 'originale', 'notizen'], 'readwrite', async t => {
     const o = t.objectStore('originale');
     if (original && !(await erledigt(o.count(dok.quelle)))) await erledigt(o.put(original, dok.quelle));
     await erledigt(t.objectStore('dokumente').add(dok));
-    for (const [seitenId, striche] of notizen) t.objectStore('notizen').put({striche: striche.map(packen)}, [dok.id, seitenId]);
+    for (const [seitenId, n] of notizen) t.objectStore('notizen').put(eintragAus(n), [dok.id, seitenId]);
     return dok;
   });
 }
@@ -159,7 +162,7 @@ export async function belegung() {
   return summe;
 }
 
-/* --- Notizen (Striche je Seite) --- */
+/* --- Notizen (Striche und erkannte Handschrift je Seite) --- */
 const packen = s => {
   const p = new Float32Array(s.pkte.length * 2);
   s.pkte.forEach(([x, y], i) => { p[2 * i] = x; p[2 * i + 1] = y; });
@@ -171,8 +174,14 @@ const entpacken = s => {
   return {...s, pkte: p};
 };
 const notizenBereich = dokId => IDBKeyRange.bound([dokId], [dokId, []]);
+function eintragAus({striche, ocr, texte}) {
+  const e = {striche: striche.map(packen)};
+  if (ocr && ocr.length) { e.ocr = ocr; e.texte = texte || []; }
+  return e;
+}
 
-// Alle Notizen eines Dokuments: Map seitenId -> Liste von Strichen (Punkte als [[x, y], ...])
+// Alle Notizen eines Dokuments: Map seitenId -> {striche (Punkte als [[x, y], ...]), ocr, texte} (ocr: undefined,
+// texte: [] ohne erkannte Handschrift)
 export function notizenVon(dokId) {
   return tx('notizen', 'readonly', t => new Promise((ok, fehler) => {
     const out = new Map(), r = t.objectStore('notizen').openCursor(notizenBereich(dokId));
@@ -180,21 +189,23 @@ export function notizenVon(dokId) {
     r.onsuccess = () => {
       const c = r.result;
       if (!c) { ok(out); return; }
-      out.set(c.key[1], (c.value.striche || []).map(entpacken));
+      const v = c.value;
+      out.set(c.key[1], {striche: (v.striche || []).map(entpacken), ocr: v.ocr, texte: v.texte || []});
       c.continue();
     };
   }));
 }
 
-// Striche einzelner Seiten schreiben ([[seitenId, striche]], leere Liste: Eintrag weg) und das Dokument als geaendert
-// vermerken, in einem Schritt. -> false, wenn es das Dokument nicht mehr gibt (dann wird nichts geschrieben)
+// Notizen einzelner Seiten schreiben ([[seitenId, {striche, ocr?, texte?}]], keine Striche: Eintrag weg) und das
+// Dokument als geaendert vermerken, in einem Schritt. -> false, wenn es das Dokument nicht mehr gibt (dann wird
+// nichts geschrieben)
 export function notizenSchreiben(dokId, seiten) {
   return tx(['dokumente', 'notizen'], 'readwrite', async t => {
     const d = t.objectStore('dokumente'), dok = await erledigt(d.get(dokId));
     if (!dok) return false;
     const n = t.objectStore('notizen');
-    for (const [seitenId, striche] of seiten) {
-      if (striche.length) n.put({striche: striche.map(packen)}, [dokId, seitenId]);
+    for (const [seitenId, notiz] of seiten) {
+      if (notiz.striche.length) n.put(eintragAus(notiz), [dokId, seitenId]);
       else n.delete([dokId, seitenId]);
     }
     dok.geaendert = Date.now();
