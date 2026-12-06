@@ -348,11 +348,14 @@ window.TafelSchrift = (function () {
   const MELDUNG = {ungueltig: 'Das ist kein Einrichtungs-Code (er beginnt mit https:// und endet mit # und dem Schlüssel).',
     falsch: 'Dieser Code gilt nicht (mehr). Auf der Seite Handschrift-Erkennung den aktuellen kopieren.'};
   // Code pruefen und speichern (null: entfernen). -> 'ok' | 'bereit' | 'aus' (gespeichert; der Server kann spaeter
-  // erreichbar sein), 'falsch' | 'ungueltig' (nicht gespeichert), 'entfernt'
+  // erreichbar sein), 'falsch' | 'ungueltig' (nicht gespeichert), 'entfernt'. Ereignis 'tafel-geraetecode', wenn
+  // sich der Code geaendert hat (myNotes: die Sicherung nutzt denselben Code)
+  const gewechselt = () => document.dispatchEvent(new CustomEvent('tafel-geraetecode'));
   async function setzen(text) {
     if (text === null) {
       code = null; nas = 'unbekannt'; clearTimeout(uhr);
       try { localStorage.removeItem(SPEICHER); } catch (_) { /* privater Modus */ }
+      gewechselt();
       return 'entfernt';
     }
     const neu = lesen(text);
@@ -362,10 +365,12 @@ window.TafelSchrift = (function () {
     code = neu; nas = z === 'ok' ? 'ok' : 'unbekannt'; pauseBis = 0;
     try { localStorage.setItem(SPEICHER, JSON.stringify(code)); } catch (_) { /* privater Modus: nur fuer diese Sitzung */ }
     planen(RUHE);
+    gewechselt();
     return z;
   }
 
   return {zeilen, fingerabdruck, rendern, lesen, nachholen, texte, sichern, laden, zeile, setzen, MELDUNG,
     pruefen: () => (code ? pruefen() : Promise.resolve('keiner')),
-    eingerichtet: () => Boolean(code), zustand: () => nas, ergebnisse: f => [...(ergebnisse.get(f) || [])]};
+    eingerichtet: () => Boolean(code), zustand: () => nas, ergebnisse: f => [...(ergebnisse.get(f) || [])],
+    zugang: () => (code ? {basis: code.basis, schluessel: code.schluessel} : null)};   // fuer andere Dienste des NAS
 }());

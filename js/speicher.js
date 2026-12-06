@@ -10,14 +10,17 @@
 //               seiten: [{id, art: 'quelle', index, w, h} | {id, art: 'neu', vorlage: 'kariert', w, h}]
 //                       (w, h: Groesse der angezeigten Seite in pt, nach /Rotate; Reihenfolge = Reihenfolge im Dokument),
 //               vorschau (ArrayBuffer, JPEG der ersten Seite),
-//               gesichert (Zeit der letzten NAS-Sicherung | null)}
+//               gesichert (letzte NAS-Sicherung, sicherung.js: {zeit, stand: geaendert beim Hochladen,
+//                          ziel: Ordner und Titel als JSON} | null)}
 //   originale  SHA-256 -> ArrayBuffer des unveraenderten PDFs (dasselbe PDF zweimal importiert: nur einmal gespeichert)
 //   notizen    [dokId, seitenId] -> {striche: [{farbe, breite, marker?, pkte: Float32Array [x0, y0, x1, ...]}],
 //                                    ocr?: [[Fingerabdruck, Text]], texte?: [{s, x, y, w, h}]}
 //               (Striche wie TafelStift sie haelt, Punkte als Anteile der Seite; Seiten ohne Striche: kein Eintrag.
 //               ocr: erkannte Handschrift wie TafelSchrift.sichern sie liefert; texte: daraus die Kaesten fuer die
 //               unsichtbare Textebene des Exports, in Anteilen der Seite wie die Striche - nur mit ocr)
-//   sitzung    Schluessel -> Wert ('editor': {offen: [{id, seite}], aktiv})
+//   sitzung    Schluessel -> Wert ('editor': {offen: [{id, seite}], aktiv}; 'sicherung': sicherung.js)
+// Nach jeder Aenderung an Ordnern, Dokumenten oder Notizen (nicht: Sitzung, Sicherungsvermerk) das Ereignis
+// 'mynotes-ablage' am document: die NAS-Sicherung wartet auf Ruhe.
 const NAME = 'mynotes', VERSION = 1;
 let verbindung = null;
 
@@ -42,6 +45,9 @@ export function db() {
   });
   return verbindung;
 }
+
+const geaendert = () => document.dispatchEvent(new CustomEvent('mynotes-ablage'));
+const melden = async arbeit => { const r = await arbeit; geaendert(); return r; };
 
 const erledigt = r => new Promise((ok, fehler) => { r.onsuccess = () => ok(r.result); r.onerror = () => fehler(r.error); });
 // Eine Transaktion: arbeit(t) stellt nur IndexedDB-Anfragen (kein anderes await dazwischen, sonst schliesst sie
@@ -74,13 +80,13 @@ export async function ordnerAnlegen(name, eltern = null) {
   return o;
 }
 export async function ordnerAendern(id, felder) {
-  return tx('ordner', 'readwrite', async t => {
+  return melden(tx('ordner', 'readwrite', async t => {
     const s = t.objectStore('ordner'), o = await erledigt(s.get(id));
     if (!o) throw new Error('Ordner gibt es nicht mehr.');
     Object.assign(o, felder);
     await erledigt(s.put(o));
     return o;
-  });
+  }));
 }
 // Alle Unterordner (rekursiv) eines Ordners, aus der Liste aller Ordner
 export function unterordner(alle, id) {
@@ -97,7 +103,7 @@ export async function ordnerLoeschen(id) {
   const ids = [id, ...unterordner(alle, id).map(o => o.id)];
   const doks = (await dokumenteAlle()).filter(d => ids.includes(d.ordner));
   for (const d of doks) await dokumentLoeschen(d.id);
-  await tx('ordner', 'readwrite', t => { ids.forEach(i => t.objectStore('ordner').delete(i)); });
+  await melden(tx('ordner', 'readwrite', t => { ids.forEach(i => t.objectStore('ordner').delete(i)); }));
 }
 
 /* --- Dokumente --- */
@@ -111,33 +117,34 @@ export async function dokumenteIn(ordner) {
 // Neues Dokument mit seinem Original (Original nur, wenn es noch nicht da ist) und Notizen ([[seitenId, {striche,
 // ocr?, texte?}]], Re-Import), alles in einem Schritt
 export async function dokumentAnlegen(dok, original, notizen = []) {
-  return tx(['dokumente', 'originale', 'notizen'], 'readwrite', async t => {
+  return melden(tx(['dokumente', 'originale', 'notizen'], 'readwrite', async t => {
     const o = t.objectStore('originale');
     if (original && !(await erledigt(o.count(dok.quelle)))) await erledigt(o.put(original, dok.quelle));
     await erledigt(t.objectStore('dokumente').add(dok));
     for (const [seitenId, n] of notizen) t.objectStore('notizen').put(eintragAus(n), [dok.id, seitenId]);
     return dok;
-  });
+  }));
 }
 export async function dokumentAendern(id, felder) {
-  return tx('dokumente', 'readwrite', async t => {
+  const arbeit = tx('dokumente', 'readwrite', async t => {
     const s = t.objectStore('dokumente'), d = await erledigt(s.get(id));
     if (!d) throw new Error('Dokument gibt es nicht mehr.');
     Object.assign(d, felder);
     await erledigt(s.put(d));
     return d;
   });
+  return Object.keys(felder).every(k => k === 'gesichert') ? arbeit : melden(arbeit);
 }
 // Dokument mit Notizen loeschen; das Original nur, wenn kein anderes Dokument es braucht
 export async function dokumentLoeschen(id) {
-  return tx(['dokumente', 'originale', 'notizen'], 'readwrite', async t => {
+  return melden(tx(['dokumente', 'originale', 'notizen'], 'readwrite', async t => {
     const s = t.objectStore('dokumente'), d = await erledigt(s.get(id));
     if (!d) return;
     await erledigt(s.delete(id));
     const andere = (await erledigt(s.getAll())).some(x => x.quelle === d.quelle);
     if (!andere) await erledigt(t.objectStore('originale').delete(d.quelle));
     await erledigt(t.objectStore('notizen').delete(IDBKeyRange.bound([id], [id, []])));
-  });
+  }));
 }
 export const originalHolen = hash => tx('originale', 'readonly', t => erledigt(t.objectStore('originale').get(hash)));
 export const originaleZahl = () => tx('originale', 'readonly', t => erledigt(t.objectStore('originale').count()));
@@ -200,7 +207,7 @@ export function notizenVon(dokId) {
 // Dokument als geaendert vermerken, in einem Schritt. -> false, wenn es das Dokument nicht mehr gibt (dann wird
 // nichts geschrieben)
 export function notizenSchreiben(dokId, seiten) {
-  return tx(['dokumente', 'notizen'], 'readwrite', async t => {
+  return melden(tx(['dokumente', 'notizen'], 'readwrite', async t => {
     const d = t.objectStore('dokumente'), dok = await erledigt(d.get(dokId));
     if (!dok) return false;
     const n = t.objectStore('notizen');
@@ -211,7 +218,7 @@ export function notizenSchreiben(dokId, seiten) {
     dok.geaendert = Date.now();
     await erledigt(d.put(dok));
     return true;
-  });
+  }));
 }
 
 /* --- Sitzung (offene Reiter) --- */

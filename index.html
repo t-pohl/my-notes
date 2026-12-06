@@ -44,9 +44,12 @@ if (/^#\/dok\//.test(location.hash)) document.documentElement.classList.add('im-
         </ol>
       </details>
       <details class="geraete-code">
-        <summary>Handschrift-Erkennung: <span class="code-zustand">nicht eingerichtet</span></summary>
+        <summary>Handschrift-Erkennung und Sicherung: <span class="code-zustand">nicht eingerichtet</span></summary>
         <p>Mit dem Geräte-Code von der Seite <em>Handschrift-Erkennung</em> der Schul-Website wird deine Stiftschrift
-          erkannt und im exportierten PDF durchsuchbar. Ohne Code verlässt nichts dieses Gerät.</p>
+          erkannt und im exportierten PDF durchsuchbar, und jedes geänderte Dokument wird als bearbeitbares PDF aufs NAS
+          gesichert (<code>Technical/My_Notes/Sicherung</code>). Ohne Code verlässt nichts dieses Gerät.</p>
+        <p class="sicherung-stand" role="status" hidden></p>
+        <p class="sicherung-fehler" hidden></p>
         <textarea class="code-feld" rows="2" aria-label="Geräte-Code" placeholder="https://…#…" autocapitalize="off"
           autocomplete="off" spellcheck="false"></textarea>
         <p class="code-meldung" role="status" hidden></p>

@@ -7,6 +7,7 @@ import * as Start from './start.js';
 import * as Editor from './editor.js';
 import {beimNeuladen} from './offline.js';
 import * as Geraetecode from './geraetecode.js';
+import * as Sicherung from './sicherung.js';
 
 const bereit = new Promise(ok => addEventListener('DOMContentLoaded', ok, {once: true}));
 
@@ -43,6 +44,7 @@ addEventListener('keydown', e => {
 bereit.then(() => {
   Editor.start(ordner => { location.hash = Start.ordnerHref(ordner); });
   Geraetecode.start();
+  Sicherung.start();
 });
 beimNeuladen(() => Editor.sichern());
 addEventListener('hashchange', () => { Start.melden(''); folgen(); });

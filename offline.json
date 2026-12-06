@@ -1,16 +1,16 @@
 {
- "version": "250024530ff41722",
+ "version": "deb9be92908ec12a",
  "dateien": [
   {
    "url": "",
-   "hash": "c928af9fc7023116",
-   "bytes": 6839,
+   "hash": "e6d52c137bf734cb",
+   "bytes": 7093,
    "art": "seite"
   },
   {
    "url": "app.css",
-   "hash": "1bbd007de9a66cbb",
-   "bytes": 11761,
+   "hash": "4981547f60fc774e",
+   "bytes": 12142,
    "art": "datei"
   },
   {
@@ -39,8 +39,8 @@
   },
   {
    "url": "js/app.js",
-   "hash": "ec209565d4e62728",
-   "bytes": 2049,
+   "hash": "5599465997cfed19",
+   "bytes": 2115,
    "art": "datei"
   },
   {
@@ -57,8 +57,8 @@
   },
   {
    "url": "js/geraetecode.js",
-   "hash": "62f45cc6fadb4007",
-   "bytes": 2218,
+   "hash": "3f349d3e992f045e",
+   "bytes": 3311,
    "art": "datei"
   },
   {
@@ -98,15 +98,21 @@
    "art": "datei"
   },
   {
+   "url": "js/sicherung.js",
+   "hash": "a15d2621f8b879cb",
+   "bytes": 9396,
+   "art": "datei"
+  },
+  {
    "url": "js/speicher.js",
-   "hash": "2e2adb9e3ada882f",
-   "bytes": 11355,
+   "hash": "8e7f2f054faf536e",
+   "bytes": 11966,
    "art": "datei"
   },
   {
    "url": "js/start.js",
-   "hash": "700e53abf475cd9d",
-   "bytes": 17057,
+   "hash": "e1911a68d557c37d",
+   "bytes": 17991,
    "art": "datei"
   },
   {
@@ -159,8 +165,8 @@
   },
   {
    "url": "tinte/schrift.js",
-   "hash": "d5be7b64d7065bc6",
-   "bytes": 21654,
+   "hash": "3178bbf0bb910745",
+   "bytes": 22013,
    "art": "datei"
   },
   {

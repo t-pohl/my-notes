@@ -71,6 +71,12 @@ html { -webkit-tap-highlight-color: transparent; }
   border: 1px solid #cbd5e1; border-radius: 8px; resize: vertical; }
 .code-meldung { color: #b91c1c; }
 .code-knoepfe { display: flex; gap: .6rem; margin-top: .6rem; }
+.sicherung-stand { color: #0f5132; }
+.sicherung-fehler { color: #b91c1c; }
+/* Stand der NAS-Sicherung auf der Dokument-Kachel (sicherung.js) */
+.sicherung-marke { display: block; margin-top: .15rem; font-size: .78rem; color: #0f5132; }
+.sicherung-marke[hidden] { display: none; }
+.sicherung-marke[data-zustand=ausstehend], .sicherung-marke[data-zustand=laeuft] { color: #92400e; }
 .ziehen-hinweis { position: fixed; inset: .8rem; z-index: 60; border: 3px dashed #135e66; border-radius: 18px;
   background: rgba(247, 248, 250, .92); display: flex; align-items: center; justify-content: center;
   font: 700 1.4rem/1.3 inherit; color: #135e66; pointer-events: none; }

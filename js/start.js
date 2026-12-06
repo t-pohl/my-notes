@@ -5,6 +5,7 @@ import * as S from './speicher.js';
 import {importieren, SchonDa} from './import.js';
 import {speicherStand, dauerhaftErbitten} from './offline.js';
 import {sortierer, gleich} from './namen.js';
+import * as Sicherung from './sicherung.js';
 
 const $ = sel => document.querySelector(sel);
 const kacheln = $('.kacheln'), krumen = $('.krumen'), titel = $('.ordner-titel'), leer = $('.leer');
@@ -80,11 +81,29 @@ async function zeichnen() {
     html.push(huelle('dok', d.id, d.titel, `<a class="feld-kachel dok-kachel" href="#/dok/${encodeURIComponent(d.id)}">
         <span class="dok-vorschau"${url ? ` style="background-image: url('${url}')"` : ''}></span>
         <span class="dok-text"><span class="feld-kachel-titel">${e(d.titel)}</span>
-        <span class="feld-kachel-text">${zahl(d.seiten.length, 'Seite', 'Seiten')} · ${datum(d.geaendert)}</span></span></a>`));
+        <span class="feld-kachel-text">${zahl(d.seiten.length, 'Seite', 'Seiten')} · ${datum(d.geaendert)}</span>
+        ${markeHtml(d, alle)}</span></a>`));
   }
   kacheln.innerHTML = html.join('\n');
   leer.hidden = html.length > 0;
 }
+
+// Stand der NAS-Sicherung je Dokument (nur mit Geraete-Code), nach jedem Schritt der Sicherung neu
+function markeHtml(d, alle) {
+  const [z, text] = Sicherung.marke(d, alle);
+  return `<span class="sicherung-marke" data-zustand="${z}"${text ? '' : ' hidden'}>${e(text)}</span>`;
+}
+async function markenAktualisieren() {
+  if (document.documentElement.classList.contains('im-editor')) return;
+  const [alle, doks] = await Promise.all([S.ordnerAlle(), S.dokumenteAlle()]);
+  for (const d of doks) {
+    const m = kacheln.querySelector(`.kachel-huelle[data-art="dok"][data-id="${CSS.escape(d.id)}"] .sicherung-marke`);
+    if (!m) continue;
+    const [z, text] = Sicherung.marke(d, alle);
+    m.dataset.zustand = z; m.textContent = text; m.hidden = !text;
+  }
+}
+document.addEventListener('mynotes-sicherung', () => { markenAktualisieren().catch(() => {}); });
 
 function huelle(art, id, name, kachel) {
   return `<div class="kachel-huelle" data-art="${art}" data-id="${e(id)}">${kachel}
