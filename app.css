@@ -73,3 +73,62 @@
 .name-fehler[hidden] { display: none; }
 .fenster-knoepfe { display: flex; justify-content: flex-end; gap: .5rem; }
 .krumen[hidden] { display: none; }
+
+/* ===== Editor (js/editor.js, js/seiten.js): Kopfzeile aus tinte/tinte.css, Reiter = offene Dokumente.
+   Die Seite fuellt die Breite und scrollt senkrecht (folie-blatt); ein Kasten .pdf-seite im Seitenformat ist der
+   Rahmen der Striche (TafelFolien.basis). ===== */
+.ansicht-editor { display: none; }
+html.im-editor, html.im-editor body { height: 100%; overflow: hidden; }
+html.im-editor .ansicht-start, html.im-editor .ziehen-hinweis { display: none; }
+html.im-editor .ansicht-editor { display: flex; flex-direction: column; height: 100%; background: #dfe5ea; }
+/* stil.css zentriert jedes main (max-width, margin auto): im Editor die ganze Breite */
+.ansicht-editor main.folien { flex: 1 1 auto; min-height: 0; position: relative; max-width: none; margin: 0; padding: 0; }
+.folie { position: absolute; inset: 0; display: none; }
+.folie.aktiv { display: block; }
+.folie:focus { outline: none; }
+/* Scrollleiste unsichtbar, bis gescrollt ist (tinte/blatt.js setzt "gescrollt"); Platz bleibt reserviert */
+.folie-blatt { overflow-y: auto; overflow-x: hidden; padding: .5rem .5rem 3rem; box-sizing: border-box;
+  scrollbar-gutter: stable; scrollbar-width: thin; scrollbar-color: transparent transparent; }
+.folie-blatt.gescrollt { scrollbar-color: #8fa6b3 transparent; }
+.folie-blatt::-webkit-scrollbar { width: 10px; }
+.folie-blatt::-webkit-scrollbar-thumb { background: transparent; border-radius: 5px; }
+.folie-blatt.gescrollt::-webkit-scrollbar-thumb { background: #8fa6b3; }
+.pdf-seite { position: relative; width: 100%; background: #fff; overflow: hidden; container-type: inline-size;
+  box-shadow: 0 1px 3px rgba(15, 61, 74, .2), 0 6px 18px rgba(15, 61, 74, .1); }
+/* pointer-events: none - sonst sperrt TafelWischen das Blaettern auf dem Canvas (Simulationen ziehen dort) */
+.pdf-bild { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.pdf-detail { position: absolute; pointer-events: none; }
+/* Plus-Seite: 5-mm-Kaestchen (--cm-zahl: Breite der Seite in cm, setzt seiten.js); Muster ueber das ganze Blatt
+   wie bei den Blatt-Folien der Tafelbilder (Safari rundet Kacheln von background-size auf ganze Geraetepixel) */
+.pdf-seite > .blatt-kariert { position: absolute; inset: 0; --kaestchen: calc(100cqw / var(--cm-zahl) / 2);
+  background-image:
+    repeating-linear-gradient(to right, #c5d6e3 0 1px, transparent 1px var(--kaestchen)),
+    repeating-linear-gradient(to bottom, #c5d6e3 0 1px, transparent 1px var(--kaestchen)); }
+
+/* Kopfzeile: Home-Knopf links, dann die Dokument-Reiter (Titel und x) */
+.folien-home { flex: none; align-self: center; margin-bottom: .4rem; border: 0; background: transparent; color: #d7e6ea;
+  cursor: pointer; padding: .3rem .4rem; border-radius: 8px; line-height: 0; }
+.folien-home:hover { color: #fff; background: rgba(255,255,255,.12); }
+.folien-kopf.stift-an .folien-home { display: none; }
+.folien-reiter .dok-reiter { flex: none; display: flex; align-items: stretch; border-radius: 8px 8px 0 0;
+  background: rgba(255,255,255,.12); }
+.folien-reiter .dok-reiter:hover { background: rgba(255,255,255,.22); }
+.folien-reiter .dok-reiter.aktiv { background: #f7f8fa; }
+.folien-reiter .dok-reiter button[role=tab], .folien-reiter .dok-reiter button[role=tab]:hover,
+.folien-reiter .dok-reiter button[role=tab][aria-selected=true] { background: transparent; padding-right: .35em;
+  max-width: 22rem; overflow: hidden; text-overflow: ellipsis; }
+.folien-reiter .dok-reiter.aktiv button { color: #0f3d4a; }
+.reiter-zu { border: 0; background: transparent; color: #d7e6ea; cursor: pointer; padding: 0 .6em 0 .2em;
+  display: flex; align-items: center; opacity: .75; }
+.reiter-zu:hover { opacity: 1; }
+
+/* Seitenmarke unten in der Mitte ("3 / 12"), kurz nach jedem Seitenwechsel */
+.seiten-marke { position: fixed; left: 50%; bottom: 1.2rem; transform: translateX(-50%); z-index: 55; margin: 0;
+  padding: .3rem .8rem; border-radius: 999px; background: rgba(15, 61, 74, .82); color: #fff; font: 600 .95rem/1.2 system-ui, sans-serif;
+  pointer-events: none; transition: opacity .5s; }
+.seiten-marke[hidden] { display: none; }
+.seiten-marke.weg { opacity: 0; }
+.editor-meldung { position: fixed; left: 50%; top: 3.4rem; transform: translateX(-50%); z-index: 3200; margin: 0;
+  max-width: min(40rem, calc(100vw - 2rem)); padding: .6rem 1rem; border-radius: 10px; background: #fef2f2; color: #991b1b;
+  box-shadow: 0 6px 18px rgba(15, 23, 42, .2); }
+.editor-meldung[hidden] { display: none; }

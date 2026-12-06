@@ -5,12 +5,14 @@
 //   ordner     {id, name, eltern (id | null = oberste Ebene), erstellt}
 //   dokumente  {id, titel (je Ordner eindeutig), ordner (id | null), erstellt, geaendert,
 //               quelle (SHA-256 des Originals), bytes (Groesse des Originals),
-//               seiten: [{id, art: 'quelle', index} | {id, art: 'neu', vorlage: 'kariert', w, h}],
+//               seiten: [{id, art: 'quelle', index, w, h} | {id, art: 'neu', vorlage: 'kariert', w, h}]
+//                       (w, h: Groesse der angezeigten Seite in pt, nach /Rotate; Reihenfolge = Reihenfolge im Dokument),
 //               vorschau (ArrayBuffer, JPEG der ersten Seite),
 //               gesichert (Zeit der letzten NAS-Sicherung | null)}
 //   originale  SHA-256 -> ArrayBuffer des unveraenderten PDFs (dasselbe PDF zweimal importiert: nur einmal gespeichert)
-//   notizen    [dokId, seitenId] -> {striche, ocr} (Editor)
-//   sitzung    Schluessel -> Wert (offene Reiter, aktive Seite; Editor)
+//   notizen    [dokId, seitenId] -> {striche: [{farbe, breite, marker?, pkte: Float32Array [x0, y0, x1, ...]}], ocr?}
+//               (Striche wie TafelStift sie haelt, Punkte als Anteile der Seite; Seiten ohne Striche: kein Eintrag)
+//   sitzung    Schluessel -> Wert ('editor': {offen: [{id, seite}], aktiv})
 const NAME = 'mynotes', VERSION = 1;
 let verbindung = null;
 
@@ -152,3 +154,52 @@ export async function belegung() {
   }
   return summe;
 }
+
+/* --- Notizen (Striche je Seite) --- */
+const packen = s => {
+  const p = new Float32Array(s.pkte.length * 2);
+  s.pkte.forEach(([x, y], i) => { p[2 * i] = x; p[2 * i + 1] = y; });
+  return {...s, pkte: p};
+};
+const entpacken = s => {
+  const p = [];
+  for (let i = 0; i + 1 < s.pkte.length; i += 2) p.push([s.pkte[i], s.pkte[i + 1]]);
+  return {...s, pkte: p};
+};
+const notizenBereich = dokId => IDBKeyRange.bound([dokId], [dokId, []]);
+
+// Alle Notizen eines Dokuments: Map seitenId -> Liste von Strichen (Punkte als [[x, y], ...])
+export function notizenVon(dokId) {
+  return tx('notizen', 'readonly', t => new Promise((ok, fehler) => {
+    const out = new Map(), r = t.objectStore('notizen').openCursor(notizenBereich(dokId));
+    r.onerror = () => fehler(r.error);
+    r.onsuccess = () => {
+      const c = r.result;
+      if (!c) { ok(out); return; }
+      out.set(c.key[1], (c.value.striche || []).map(entpacken));
+      c.continue();
+    };
+  }));
+}
+
+// Striche einzelner Seiten schreiben ([[seitenId, striche]], leere Liste: Eintrag weg) und das Dokument als geaendert
+// vermerken, in einem Schritt. -> false, wenn es das Dokument nicht mehr gibt (dann wird nichts geschrieben)
+export function notizenSchreiben(dokId, seiten) {
+  return tx(['dokumente', 'notizen'], 'readwrite', async t => {
+    const d = t.objectStore('dokumente'), dok = await erledigt(d.get(dokId));
+    if (!dok) return false;
+    const n = t.objectStore('notizen');
+    for (const [seitenId, striche] of seiten) {
+      if (striche.length) n.put({striche: striche.map(packen)}, [dokId, seitenId]);
+      else n.delete([dokId, seitenId]);
+    }
+    dok.geaendert = Date.now();
+    await erledigt(d.put(dok));
+    return true;
+  });
+}
+
+/* --- Sitzung (offene Reiter) --- */
+export const sitzungLesen = schluessel => tx('sitzung', 'readonly', t => erledigt(t.objectStore('sitzung').get(schluessel)));
+export const sitzungSchreiben = (schluessel, wert) =>
+  tx('sitzung', 'readwrite', t => erledigt(t.objectStore('sitzung').put(wert, schluessel)));

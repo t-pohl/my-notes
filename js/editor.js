@@ -1,0 +1,287 @@
+// Editor von myNotes: Kopfzeile wie bei den Tafelbildern (tinte/), aber die Reiter sind die offenen Dokumente (Titel
+// und x), links der Home-Knopf (zur Ordneransicht, die Reiter bleiben offen), rechts Stift, Laser und Plus.
+// Ein Reiter haelt seine Seiten-Elemente, auch wenn ein anderer aktiv ist: Striche und Rueckgaengig-Verlauf
+// ueberstehen den Wechsel. Gezeichnet (pdf.js) wird nur im aktiven Dokument (render.js), geladen ist nur dessen PDF.
+// Gespeichert wird wie bei TafelSpeicher: 0,4 s nach jeder Aenderung (tafel-schrift) und sofort beim Verlassen,
+// beim Schliessen eines Reiters und wenn die App in den Hintergrund geht. Offene Reiter: Sitzung 'editor'.
+// Erst nach DOMContentLoaded benutzen (start()): Die tinte-Skripte laufen nach den Modulen.
+import * as S from './speicher.js';
+import * as Seiten from './seiten.js';
+import * as Render from './render.js';
+import {oeffnen} from './pdf.js';
+import {groessenNachtragen} from './import.js';
+
+const SPEICHERN_MS = 400, SITZUNG_MS = 300;
+const wurzel = document.documentElement;
+const leiste = document.querySelector('.folien-reiter');
+const meldung = document.querySelector('.editor-meldung');
+let reiter = [];                  // [{id, titel, dok, seiten: [Elemente] | null, seite}] in der Reihenfolge der Leiste
+let aktiv = null;                 // aktiver Reiter
+let geladen = null;               // PDF des aktiven Reiters: {id, aufgabe, doc}
+let wahl = 0;                     // laufende Nummer: nur die juengste Aktivierung zeigt etwas
+let reiterLeiste = null, sitzungGelesen = null, verlassen = () => {};
+const reiterVon = new WeakMap();  // Seiten-Element -> Reiter
+const T = () => window.TafelStift, L = () => window.TafelLaser;
+const dokHref = (id, seite) => `#/dok/${encodeURIComponent(id)}${seite ? `/${seite + 1}` : ''}`;
+const e = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+
+export const sichtbar = () => wurzel.classList.contains('im-editor');
+
+function melden(text) {
+  meldung.hidden = !text;
+  meldung.textContent = text || '';
+}
+
+/* ------------------------------------------------------------ Speichern */
+
+const schmutzig = new Set();      // Seiten-Elemente mit ungespeicherten Strichen
+let speicherUhr = 0, kette = Promise.resolve();
+
+document.addEventListener('tafel-schrift', () => {
+  const f = window.TafelFolien.folie();
+  if (!f || !reiterVon.has(f)) return;
+  schmutzig.add(f);
+  clearTimeout(speicherUhr);
+  speicherUhr = setTimeout(speichern, SPEICHERN_MS);
+});
+
+// Alle ungespeicherten Striche schreiben (der Reihe nach, nie zwei Schreibvorgaenge gleichzeitig)
+export function speichern() {
+  clearTimeout(speicherUhr);
+  if (!schmutzig.size) return kette;
+  const alle = new Map(T().alle()), jeDok = new Map();
+  for (const f of schmutzig) {
+    const r = reiterVon.get(f);
+    if (!r) continue;
+    if (!jeDok.has(r.id)) jeDok.set(r.id, []);
+    jeDok.get(r.id).push([f.dataset.seite, (alle.get(f) || []).map(s => ({...s}))]);
+  }
+  schmutzig.clear();
+  kette = kette.then(async () => {
+    for (const [id, seiten] of jeDok) {
+      try { await S.notizenSchreiben(id, seiten); }
+      catch (err) { melden(`Notizen nicht gespeichert: ${err.message || err}`); }
+    }
+  });
+  return kette;
+}
+
+// Offene Reiter merken: Oeffnen, Wechseln und Schliessen sofort, Seitenwechsel gesammelt (SITZUNG_MS)
+let sitzungUhr = 0;
+function sitzungMerken(sofort = true) {
+  clearTimeout(sitzungUhr);
+  sitzungUhr = 0;
+  const schreiben = () => {
+    sitzungUhr = 0;
+    return S.sitzungSchreiben('editor', {offen: reiter.map(r => ({id: r.id, seite: r.seite})), aktiv: aktiv && aktiv.id})
+      .catch(() => {});
+  };
+  if (sofort) return schreiben();
+  sitzungUhr = setTimeout(schreiben, SITZUNG_MS);
+  return null;
+}
+const allesSichern = () => Promise.all([sitzungUhr ? sitzungMerken() : null, speichern()]);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') allesSichern(); });
+addEventListener('pagehide', () => allesSichern());
+
+/* ------------------------------------------------------------ Reiterleiste */
+
+function leisteZeichnen() {
+  leiste.innerHTML = reiter.map(r => `<div class="dok-reiter${r === aktiv ? ' aktiv' : ''}" data-id="${e(r.id)}">
+    <button type="button" role="tab" class="reiter-titel" aria-selected="${r === aktiv}" title="${e(r.titel)}">${e(r.titel)}</button>
+    <button type="button" class="reiter-zu" aria-label="„${e(r.titel)}“ schließen" title="Schließen">
+      <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" fill="none"
+        stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button></div>`).join('');
+  if (reiterLeiste) { reiterLeiste.ueberlauf(); reiterLeiste.folgen(-1, 'mitte', false); }
+}
+
+leiste.addEventListener('click', ev => {
+  const h = ev.target.closest('.dok-reiter');
+  if (!h) return;
+  const r = reiter.find(x => x.id === h.dataset.id);
+  if (!r) return;
+  if (ev.target.closest('.reiter-zu')) schliessen(r);
+  else if (r !== aktiv) wechseln(r);
+});
+
+function wechseln(r, art = 'mitte') {
+  history.replaceState(null, '', dokHref(r.id, r.seite));
+  aktivieren(r, r.seite, art);
+}
+
+/* ------------------------------------------------------------ Oeffnen und Schliessen */
+
+// Seiten-Elemente eines Reiters bauen (einmal): Eintraege aus dok.seiten, Striche aus der Ablage
+async function aufbauen(r, doc) {
+  if (await groessenNachtragen(r.dok.seiten, doc)) await S.dokumentAendern(r.id, {seiten: r.dok.seiten});
+  const notizen = await S.notizenVon(r.id);
+  r.seiten = r.dok.seiten.map(eintrag => {
+    const f = Seiten.seiteBauen(eintrag);
+    reiterVon.set(f, r);
+    return f;
+  });
+  r.seiten.forEach(f => { const s = notizen.get(f.dataset.seite); if (s && s.length) T().laden(f, s); });
+}
+
+async function pdfLaden(r) {
+  const daten = await S.originalHolen(r.dok.quelle);
+  if (!daten) throw new Error('Das Original-PDF fehlt.');
+  const aufgabe = oeffnen(new Uint8Array(daten));
+  try { return {id: r.id, aufgabe, doc: await aufgabe.promise}; }
+  catch (err) { aufgabe.destroy(); throw err; }
+}
+
+// Reiter zeigen: PDF laden (falls ein anderes geladen ist), Seiten bauen (beim ersten Mal), Seite n zeigen
+async function aktivieren(r, n = r.seite, art = 'mitte') {
+  const meine = ++wahl;
+  const vorher = aktiv;
+  aktiv = r;
+  leisteZeichnen();
+  if (reiterLeiste) reiterLeiste.folgen(reiter.indexOf(vorher), art, true);
+  sitzungMerken();
+  if (vorher && vorher !== r && vorher.seiten) vorher.seiten.forEach(Render.freigeben);
+  Render.setzen(geladen && geladen.id === r.id ? geladen.doc : null);
+  try {
+    let neu = null;
+    if (!geladen || geladen.id !== r.id) neu = await pdfLaden(r);
+    if (meine !== wahl) { if (neu) neu.aufgabe.destroy(); return; }
+    if (neu) {
+      if (geladen) geladen.aufgabe.destroy();
+      geladen = neu;
+    }
+    if (!r.seiten) await aufbauen(r, geladen.doc);
+    if (meine !== wahl) return;
+    Render.setzen(geladen.doc);
+    Seiten.setzen(r.seiten, Math.min(n || 0, r.seiten.length - 1));
+    melden('');
+  } catch (err) {
+    if (meine !== wahl) return;
+    melden(`„${r.titel}“ lässt sich nicht öffnen: ${err.message || err}`);
+    reiter = reiter.filter(x => x !== r);
+    aktiv = null;
+    leisteZeichnen();
+    sitzungMerken();
+    Seiten.setzen([]);
+  }
+}
+
+// Seitenwechsel (seiten.js): merken, Adresse, zeichnen
+Seiten.melden({
+  wechsel(n) {
+    if (!aktiv) return;
+    aktiv.seite = n;
+    if (sichtbar()) history.replaceState(null, '', dokHref(aktiv.id, n));
+    sitzungMerken(false);
+    Render.zeichnen();
+  },
+  plus: () => plus().catch(err => melden(`Seite nicht eingefügt: ${err.message || err}`)),
+});
+
+// Plus: nach der aktuellen Seite eine karierte Seite im Format der aktuellen, zeigen, Stift an
+async function plus() {
+  const r = aktiv;
+  if (!r || !r.seiten || !sichtbar()) return;
+  const jetzt = Seiten.eintrag(r.seiten[Seiten.aktuelleNummer()]);
+  const f = Seiten.seiteBauen({id: S.neueId(), art: 'neu', vorlage: 'kariert', w: jetzt.w, h: jetzt.h});
+  reiterVon.set(f, r);
+  Seiten.einhaengen(f);
+  r.seiten = Seiten.alle();
+  if (!T().an()) T().schalten(true);
+  r.dok.seiten = r.seiten.map(Seiten.eintrag);
+  await S.dokumentAendern(r.id, {seiten: r.dok.seiten, geaendert: Date.now()});
+}
+
+async function schliessen(r) {
+  await speichern();
+  const i = reiter.indexOf(r);
+  if (i < 0) return;
+  reiter.splice(i, 1);
+  if (r.seiten) r.seiten.forEach(f => { Render.freigeben(f); T().entfernen(f); f.remove(); });
+  if (geladen && geladen.id === r.id) { Render.setzen(null); geladen.aufgabe.destroy(); geladen = null; }
+  if (r === aktiv) {
+    aktiv = null;
+    const naechster = reiter[Math.min(i, reiter.length - 1)];
+    if (naechster) { wechseln(naechster); return; }
+    Seiten.setzen([]);
+    sitzungMerken();
+    verlassen(r.dok.ordner);
+    return;
+  }
+  leisteZeichnen();
+  sitzungMerken();
+}
+
+// Reiter aus der letzten Sitzung (nur Dokumente, die es noch gibt), einmal beim ersten Zeigen
+async function sitzungLaden() {
+  const s = await S.sitzungLesen('editor').catch(() => null);
+  for (const o of (s && s.offen) || []) {
+    if (reiter.some(r => r.id === o.id)) continue;
+    const dok = await S.dokumentHolen(o.id).catch(() => null);
+    if (dok) reiter.push({id: dok.id, titel: dok.titel, dok, seiten: null, seite: o.seite || 0});
+  }
+}
+
+// Titel und Seiten aus der Ablage auffrischen; Reiter geloeschter Dokumente schliessen
+async function abgleichen() {
+  for (const r of reiter.slice()) {
+    const dok = await S.dokumentHolen(r.id).catch(() => null);
+    if (!dok) {
+      reiter = reiter.filter(x => x !== r);
+      if (r.seiten) r.seiten.forEach(f => { Render.freigeben(f); T().entfernen(f); f.remove(); });
+      if (geladen && geladen.id === r.id) { Render.setzen(null); geladen.aufgabe.destroy(); geladen = null; }
+      if (r === aktiv) { aktiv = null; Seiten.setzen([]); }
+      continue;
+    }
+    r.titel = dok.titel;
+    r.dok.titel = dok.titel; r.dok.ordner = dok.ordner;
+  }
+}
+
+/* ------------------------------------------------------------ Zeigen und Verlassen (app.js) */
+
+// Dokument id im Editor zeigen (Seite n, sonst die zuletzt gezeigte). -> false, wenn es das Dokument nicht gibt
+export async function zeigen(id, n) {
+  if (!sitzungGelesen) sitzungGelesen = sitzungLaden();
+  await sitzungGelesen;
+  await abgleichen();
+  let r = reiter.find(x => x.id === id);
+  if (!r) {
+    const dok = await S.dokumentHolen(id).catch(() => null);
+    if (!dok) { leisteZeichnen(); return false; }
+    r = {id, titel: dok.titel, dok, seiten: null, seite: 0};
+    reiter.splice(aktiv ? reiter.indexOf(aktiv) + 1 : reiter.length, 0, r);
+  }
+  wurzel.classList.add('im-editor');
+  document.title = `${r.titel} · myNotes`;
+  if (r !== aktiv || n !== undefined || !r.seiten) await aktivieren(r, n ?? r.seite);
+  else { leisteZeichnen(); Render.zeichnen(); }
+  return true;
+}
+
+// Zurueck zur Startseite: speichern, Stift und Laser aus, Editor ausblenden (Reiter bleiben offen)
+export async function ausblenden() {
+  if (!sichtbar()) return;
+  if (T() && T().an()) T().schalten(false);
+  if (L() && L().an()) L().schalten(false);
+  wurzel.classList.remove('im-editor');
+  if (aktiv && aktiv.seiten) aktiv.seiten.forEach(Render.freigeben);
+  melden('');
+  await allesSichern();
+}
+
+// Vor dem Neuladen (neue Version, offline.js): alles schreiben
+export const sichern = () => allesSichern();
+
+// Einmal nach DOMContentLoaded (app.js): Reiterleiste (tinte/reiter.js), Home-Knopf, Groessenwechsel.
+// zurueck(ordner): zur Ordneransicht (app.js setzt die Adresse)
+export function start(zurueck) {
+  verlassen = zurueck;
+  reiterLeiste = window.TafelReiter(leiste, {reiter: () => [...leiste.children], aktuell: () => reiter.indexOf(aktiv),
+    titel: ['Voriges Dokument', 'Nächstes Dokument'],
+    blaettern(d) { const r = reiter[reiter.indexOf(aktiv) + d]; if (r) wechseln(r, 'schritt'); }});
+  document.querySelector('.folien-home').addEventListener('click', () => verlassen(aktiv ? aktiv.dok.ordner : null));
+  const bereich = document.querySelector('main.folien');
+  let uhr = 0;
+  new ResizeObserver(() => { clearTimeout(uhr); uhr = setTimeout(() => { if (sichtbar()) Render.zeichnen(); }, 150); })
+    .observe(bereich);
+}

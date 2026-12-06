@@ -1,6 +1,6 @@
 // Startseite von myNotes: Ordner und Dokumente als Kacheln (Aussehen aus stil.css wie die Schul-Websites),
 // Krumenpfad, "+ Ordner", "PDF importieren" (auch per Ziehen), je Kachel ein Menue: Umbenennen, Verschieben, Loeschen.
-// Routen (Hash): #/ oberste Ebene, #/ordner/<id>, #/dok/<id> (Editor, folgt).
+// Welche Ansicht gilt, entscheidet app.js (Routen); hier zeigen(ordner).
 import * as S from './speicher.js';
 import {importieren, SchonDa} from './import.js';
 import {speicherStand, dauerhaftErbitten} from './offline.js';
@@ -18,26 +18,13 @@ const e = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '
 const zahl = (n, eins, mehr) => `${n} ${n === 1 ? eins : mehr}`;
 const datum = ms => new Date(ms).toLocaleDateString('de-DE', {day: '2-digit', month: '2-digit', year: 'numeric'});
 
-/* ------------------------------------------------------------ Routen */
+export const ordnerHref = id => (id ? `#/ordner/${encodeURIComponent(id)}` : '#/');
 
-function route() {
-  const teile = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
-  if (teile[0] === 'ordner' && teile[1]) return {art: 'ordner', id: teile[1]};
-  if (teile[0] === 'dok' && teile[1]) return {art: 'dok', id: teile[1]};
-  return {art: 'ordner', id: null};
-}
-const ordnerHref = id => (id ? `#/ordner/${encodeURIComponent(id)}` : '#/');
-
-async function folgen() {
-  const r = route();
-  if (r.art === 'dok') {
-    const d = await S.dokumentHolen(r.id).catch(() => null);
-    melden(d ? `„${d.titel}“: Bearbeiten kommt mit dem Editor.` : 'Dieses Dokument gibt es nicht mehr.');
-    history.replaceState(null, '', ordnerHref(d ? d.ordner : ordner));
-    r.id = d ? d.ordner : ordner;
-  }
-  ordner = r.id;
+// Ordner id (null: oberste Ebene) zeigen
+export async function zeigen(id) {
+  ordner = id;
   await zeichnen();
+  speicherAnzeigen();
 }
 
 /* ------------------------------------------------------------ Darstellung */
@@ -95,7 +82,7 @@ function huelle(art, id, name, kachel) {
       </div></div>`;
 }
 
-function melden(text, fehler = false) {
+export function melden(text, fehler = false) {
   meldungZeile.hidden = !text;
   meldungZeile.textContent = text || '';
   meldungZeile.classList.toggle('fehler', fehler);
@@ -315,7 +302,9 @@ eingabe.addEventListener('change', () => {
 
 const hinweis = $('.ziehen-hinweis');
 let ziehTiefe = 0;
-const mitDateien = ev => ev.dataTransfer && [...ev.dataTransfer.types].includes('Files');
+// nur auf der Startseite (im Editor gibt es keinen Ordner, in den ein PDF fallen koennte)
+const mitDateien = ev => ev.dataTransfer && [...ev.dataTransfer.types].includes('Files')
+  && !document.documentElement.classList.contains('im-editor');
 document.addEventListener('dragenter', ev => { if (mitDateien(ev)) { ziehTiefe++; hinweis.hidden = false; } });
 document.addEventListener('dragleave', ev => { if (mitDateien(ev) && --ziehTiefe <= 0) { ziehTiefe = 0; hinweis.hidden = true; } });
 document.addEventListener('dragover', ev => { if (mitDateien(ev)) ev.preventDefault(); });
@@ -330,7 +319,3 @@ document.addEventListener('drop', ev => {
 /* ------------------------------------------------------------ Start */
 
 $('.neuer-ordner').addEventListener('click', () => neuerOrdner().catch(err => melden(err.message || String(err), true)));
-addEventListener('hashchange', () => { melden(''); folgen(); });
-addEventListener('pageshow', ev => { if (ev.persisted) zeichnen(); });
-folgen().catch(err => melden(`Die Ablage lässt sich nicht öffnen: ${err.message || err}`, true));
-speicherAnzeigen();

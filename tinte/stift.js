@@ -1,0 +1,1159 @@
+/* --- Stift wie in Goodnotes: auf die Folien schreiben. Eine Zeichenflaeche liegt ueber dem Folienbereich (Reiter
+       und Werkzeuge bleiben bedienbar); solange der Stift an ist, faengt sie alle Klicks ab. Was geschrieben wurde,
+       bleibt je Folie stehen (auch beim Folienwechsel und mit Stift aus), bis es geloescht wird. Koordinaten relativ
+       zum Rahmen der Folie (TafelFolien.basis, siehe rahmen()), damit die Schrift beim Vollbild/Groessenwechsel
+       mitwandert. Jede fertige Aenderung meldet das Ereignis "tafel-schrift"; der Wirt merkt sich die Schrift dann
+       (Tafelbild: TafelSpeicher). --- */
+(function () {
+  'use strict';
+  const FARBEN = [['Schwarz', '#1b1f24'], ['Weiß', '#ffffff'], ['Blau', '#2563eb'], ['Rot', '#dc2626'],
+    ['Grün', '#16a34a'], ['Orange', '#f97316'], ['Lila', '#9333ea'], ['Braun', '#8b4513'], ['Gelb', '#facc15']];
+  const knopf = document.querySelector('.folien-stift');
+  const palette = document.querySelector('.stift-palette');
+  const bereich = document.querySelector('main.folien');
+  if (!knopf || !palette || !bereich) return;
+  const flaeche = document.createElement('canvas');
+  flaeche.className = 'stift-flaeche';
+  bereich.appendChild(flaeche);
+  const ctx = flaeche.getContext('2d');
+  // Textmarker: eigene Flaeche unter der Schrift, mit mix-blend-mode: multiply ueber der Folie. Text unter der Markierung
+  // bleibt schwarz und lesbar. Jede Farbe malt (aufgehellt, MARKER_DECKUNG) deckend auf ihre eigene unsichtbare Ebene,
+  // darum deckt sich gleiche Farbe nicht ab (zwei gelbe Striche bleiben an der Kreuzung gelb). Die sichtbare Flaeche ist
+  // das Produkt (multiply) aller Ebenen: Verschiedene Farben mischen sich wie echte Textmarker (Gelb ueber Blau gruenlich,
+  // Orange ueber Gelb kraeftiger, Schwarz ueber Gelb dunkler).
+  // Fluessig auf dem iPad: Waehrend eines Strichs wird nur das kleine Rechteck um das neue Stueck neu gemischt (mischen).
+  // Bisher schiefgegangen: ein Puffer je Farbe, bei jeder Bewegung ueber die ganze Flaeche gemischt (extrem langsam bis
+  // Absturz); 'darken' (je Kanal das Minimum) mischte nur manche Farben (Orange deckte Gelb, Schwarz deckte alles); je
+  // Farbe eine sichtbare Flaeche mit CSS-multiply (der Browser mischt jedes Bild alle Ebenen: deutlich weniger Bilder/s).
+  // Alle Markerflaechen haben die halbe Aufloesung (breite, weiche Striche brauchen keine Retina-Schaerfe; 1/4 Speicher).
+  const markerFlaeche = document.createElement('canvas');
+  markerFlaeche.className = 'marker-flaeche';
+  bereich.insertBefore(markerFlaeche, flaeche);
+  const mctx = markerFlaeche.getContext('2d');
+  // Lineal (siehe linealMalen): eigene Flaeche ueber dem Textmarker, unter der Schrift (Linien am Lineal liegen darueber)
+  const linealFlaeche = document.createElement('canvas');
+  linealFlaeche.className = 'lineal-flaeche';
+  bereich.insertBefore(linealFlaeche, flaeche);
+  const lctx = linealFlaeche.getContext('2d');
+  const markerEbenen = new Map();            // Farbe -> 2d-Kontext ihrer unsichtbaren Ebene (nur Farben auf der Folie)
+  let mr = 1;                                // Aufloesung der Markerflaechen (siehe groesse)
+  const markerGroesse = c => {
+    c.canvas.width = Math.round(W * mr); c.canvas.height = Math.round(H * mr);
+    c.setTransform(mr, 0, 0, mr, 0, 0); c.lineCap = 'round'; c.lineJoin = 'round';
+  };
+  function markerCtx(farbe) {
+    let c = markerEbenen.get(farbe);
+    if (!c) { c = document.createElement('canvas').getContext('2d'); markerEbenen.set(farbe, c); markerGroesse(c); }
+    return c;
+  }
+  // Sichtbare Markerflaeche im Rechteck (Pixel der Markerflaechen; ohne Angabe ganz) neu aus den Ebenen mischen
+  function mischen(x = 0, y = 0, w = markerFlaeche.width, h = markerFlaeche.height) {
+    if (w <= 0 || h <= 0) return;
+    mctx.save(); mctx.setTransform(1, 0, 0, 1, 0, 0);
+    mctx.clearRect(x, y, w, h);
+    mctx.globalCompositeOperation = 'multiply';
+    markerEbenen.forEach(c => mctx.drawImage(c.canvas, x, y, w, h, x, y, w, h));
+    mctx.restore();
+  }
+  const MARKER_DECKUNG = .5;
+  const markerFarbe = hex => {
+    const n = parseInt(hex.slice(1), 16), k = [n >> 16, (n >> 8) & 255, n & 255];
+    return `rgb(${k.map(c => Math.round(255 - MARKER_DECKUNG * (255 - c))).join(',')})`;
+  };
+  // Dicken: Stift = Linienbreite, Radierer = Radius, Marker = Linienbreite (= Durchmesser des Radierers),
+  // jeweils in Einheiten: 1600 auf 32 cm am Lineal (Tafelbild: px bei 1600 px Folienbreite, wachsen mit dem Fenster)
+  const DICKEN = {stift: [3, 5, 9], radierer: [8, 18, 36], marker: [16, 36, 72]};
+  const dicke = {stift: 1, radierer: 1, marker: 1};   // gewaehlte Stufe je Werkzeug (0 duenn, 1 mittel, 2 dick)
+  let an = false, farbe = FARBEN[0][1], werkzeug = 'stift', strich = null, zeiger = null;
+  let W = 1, H = 1;                          // Groesse der Zeichenflaechen = Folienbereich (px)
+  let lasso = null;                          // {pfad: [[x, y] relativ], auswahl: Striche (null = wird noch gezogen), laenge}
+  // Folien-Element -> Liste von Strichen {farbe, breite, pkte: [[x, y] relativ]}. Am Element, nicht an der Nummer:
+  // eine eingefuegte tmp-Folie verschiebt die Nummern der Folien dahinter.
+  const seiten = new Map(), folie = () => window.TafelFolien.folie();
+  const striche = () => seiten.get(folie()) || setzen([]);
+  const setzen = liste => { seiten.set(folie(), liste); return liste; };
+  // Rueckgaengig/Wiederholen je Folie: Stapel von Zustaenden (Listen von Strichen). Ein Zustand im Stapel ist nie die
+  // gerade bemalte Liste, darum reicht eine flache Kopie (Striche selbst werden nach dem Absetzen nicht mehr veraendert).
+  const verlaeufe = new Map();
+  const geaendert = () => document.dispatchEvent(new Event('tafel-schrift'));   // fuer TafelSpeicher
+  const verlauf = () => verlaeufe.get(folie()) || (verlaeufe.set(folie(), {zurueck: [], vor: []}), verlaeufe.get(folie()));
+  function merken(vorher) { const v = verlauf(); v.zurueck.push(vorher); v.vor = []; verlaufKnoepfe(); }
+  function blaettern(von, nach) {             // rueckgaengig: von = zurueck, nach = vor; wiederholen umgekehrt
+    const v = verlauf();
+    if (!v[von].length) return false;
+    v[nach].push(striche());
+    setzen(v[von].pop());
+    strich = null; lasso = null; gerade = null; linie = null; ruhig(); malen(); verlaufKnoepfe();   // Auswahl gehoert zum alten Zustand: weg
+    geaendert();
+    return true;
+  }
+  const rueckgaengig = () => blaettern('zurueck', 'vor'), wiederholen = () => blaettern('vor', 'zurueck');
+  function verlaufKnoepfe() {
+    const v = verlauf();
+    palette.querySelector('[data-werkzeug="zurueck"]').disabled = !v.zurueck.length;
+    palette.querySelector('[data-werkzeug="vor"]').disabled = !v.vor.length;
+  }
+
+  FARBEN.forEach(([name, wert]) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'stift-farbe'; b.title = name; b.setAttribute('aria-label', name);
+    b.style.setProperty('--farbe', wert); b.dataset.farbe = wert;
+    palette.appendChild(b);
+  });
+  palette.insertAdjacentHTML('beforeend', '<hr>' + ['dünn', 'mittel', 'dick'].map((name, i) =>
+    `<button type="button" class="stift-dicke" data-dicke="${i}" title="${name}" aria-label="${name}">` +
+    `<span style="--d:${[5, 9, 15][i]}px"></span></button>`).join(''));
+  palette.insertAdjacentHTML('beforeend',
+    '<hr><button type="button" class="stift-werkzeug" data-werkzeug="stift" title="Stift: normal schreiben (zurück vom Textmarker oder Radierer)" aria-label="Stift">' +
+    '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">' +
+    '<path d="M16.5 3.5l4 4L8 20l-5 1 1-5z"/><path d="M14 6l4 4"/></g></svg></button>' +
+    '<button type="button" class="stift-werkzeug" data-werkzeug="marker" title="Textmarker (M): durchscheinend, Farben mischen sich" aria-label="Textmarker">' +
+    '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">' +
+    '<path d="m9 15 7.5-7.5a2.1 2.1 0 0 1 3 3L12 18z"/><path d="m9 15-2.5 2.5 3 3L12 18"/><path d="M3 21h4.5" stroke-linecap="round"/></g></svg></button>' +
+    '<button type="button" class="stift-werkzeug" data-werkzeug="radierer" title="Radierer: Striche wegwischen" aria-label="Radierer">' +
+    '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">' +
+    '<path d="M3.5 15.5 13 6l6 6-8 8H8z"/><path d="M8.5 10.5l6 6"/><path d="M11 20h9"/></g></svg></button>' +
+    '<button type="button" class="stift-werkzeug" data-werkzeug="lasso" title="Lasso: Schrift einkreisen und verschieben" aria-label="Lasso">' +
+    '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">' +
+    '<path d="M8.6 15.4C5.6 14.6 3.5 12.6 3.5 10.2 3.5 7 7.3 4.5 12 4.5s8.5 2.5 8.5 5.7-3.8 5.7-8.5 5.7" stroke-dasharray="2.2 2.6"/>' +
+    '<path d="M8.6 15.4c-1.3.9-1.2 2.6.2 3.2s1.4 2 .3 2.9"/></g></svg></button>' +
+    '<button type="button" class="stift-werkzeug" data-werkzeug="lineal" title="Lineal: ein Finger verschiebt, zwei Finger drehen; der Stift zieht an der Kante gerade Linien" aria-label="Lineal">' +
+    '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">' +
+    '<path d="M2.8 15.6 15.6 2.8l5.6 5.6L8.4 21.2z"/><path d="M6.3 12.1l2 2M9.1 9.3l1.3 1.3M11.9 6.5l2 2M14.7 3.7l1.3 1.3"/></g></svg></button>' +
+    '<button type="button" class="stift-werkzeug" data-werkzeug="loeschen" title="Alles auf dieser Folie löschen" aria-label="Folie leeren">' +
+    '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">' +
+    '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></g></svg></button>' +
+    '<hr><button type="button" class="stift-werkzeug" data-werkzeug="zurueck" title="Rückgängig (Strg+Z)" aria-label="Rückgängig">' +
+    '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
+    '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></g></svg></button>' +
+    '<button type="button" class="stift-werkzeug" data-werkzeug="vor" title="Wiederholen (Strg+Umschalt+Z)" aria-label="Wiederholen">' +
+    '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
+    '<path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></g></svg></button>');
+
+  function waehlen(w) {                     // Radierer/Marker/Lasso umschalten; erneut gedrueckt = zurueck zum Stift
+    werkzeug = w === 'stift' || werkzeug === w ? 'stift' : w;
+    if (werkzeug === 'marker' && farbe === '#ffffff') farbe = '#facc15';
+    if (werkzeug !== 'lasso') abwaehlen();
+    markieren();
+  }
+  function markieren() {
+    const ohneFarbe = werkzeug === 'radierer' || werkzeug === 'lasso';
+    palette.querySelectorAll('.stift-farbe').forEach(b => {
+      b.setAttribute('aria-pressed', String(!ohneFarbe && b.dataset.farbe === farbe));
+      b.disabled = werkzeug === 'marker' && b.dataset.farbe === '#ffffff';   // weisser Marker waere unsichtbar
+    });
+    ['stift', 'radierer', 'marker', 'lasso'].forEach(w =>
+      palette.querySelector(`[data-werkzeug="${w}"]`).setAttribute('aria-pressed', String(werkzeug === w)));
+    palette.querySelector('[data-werkzeug="lineal"]').setAttribute('aria-pressed', String(Boolean(lineal() && lineal().an)));
+    palette.querySelectorAll('.stift-dicke').forEach(b => {
+      b.disabled = werkzeug === 'lasso';      // das Lasso hat keine Dicke
+      b.setAttribute('aria-pressed', String(Number(b.dataset.dicke) === dicke[werkzeug]));
+      b.classList.toggle('radierer', werkzeug === 'radierer');
+      b.classList.toggle('marker', werkzeug === 'marker');
+      b.style.setProperty('--farbe', werkzeug === 'radierer' ? 'transparent' : werkzeug === 'marker' ? markerFarbe(farbe) : farbe);
+      b.title = ['dünn', 'mittel', 'dick'][b.dataset.dicke] + ({radierer: ' (Radierer)', marker: ' (Textmarker)'}[werkzeug] || ' (Stift)');
+    });
+    knopf.style.setProperty('--farbe', farbe);
+    flaeche.classList.toggle('radiert', werkzeug === 'radierer');
+    flaeche.classList.toggle('lasso', werkzeug === 'lasso');
+  }
+  palette.addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.farbe) {                    // Farbe waehlen = schreiben wollen; Marker bleibt Marker
+      farbe = b.dataset.farbe;
+      if (werkzeug === 'radierer' || werkzeug === 'lasso') { werkzeug = 'stift'; abwaehlen(); }
+    }
+    else if (b.dataset.dicke) dicke[werkzeug] = Number(b.dataset.dicke);   // gilt fuer das gerade gewaehlte Werkzeug
+    else if (['stift', 'radierer', 'marker', 'lasso'].includes(b.dataset.werkzeug)) waehlen(b.dataset.werkzeug);
+    else if (b.dataset.werkzeug === 'lineal') linealSchalten();   // Umschalter, kein Werkzeug: Stift/Marker/... bleiben
+    else if (b.dataset.werkzeug === 'loeschen') {
+      lasso = null;
+      if (striche().length) { merken(striche()); setzen([]); geaendert(); }
+      malen();
+    }
+    else if (b.dataset.werkzeug === 'zurueck') rueckgaengig();
+    else if (b.dataset.werkzeug === 'vor') wiederholen();
+    markieren();
+  });
+
+  // Aufloesung: beim Hineinzoomen (iPad: Pinch-Zoom) schaerfer, aber hoechstens ~12 Mio. Pixel je Flaeche (iOS-Grenze)
+  const vv = window.visualViewport;
+  const zoom = () => (vv && vv.scale > 1 ? vv.scale : 1);
+  function groesse() {
+    W = bereich.clientWidth || 1; H = bereich.clientHeight || 1;
+    const r = Math.min((window.devicePixelRatio || 1) * zoom(), Math.max(1, Math.sqrt(12e6 / (W * H))));
+    flaeche.width = Math.round(W * r); flaeche.height = Math.round(H * r);
+    ctx.setTransform(r, 0, 0, r, 0, 0);
+    mr = Math.max(1, r / 2);
+    markerFlaeche.width = Math.round(W * mr); markerFlaeche.height = Math.round(H * mr);
+    markerEbenen.forEach(markerGroesse);
+    bereich.style.setProperty('--cm', rahmen().cm + 'px');   // Kaestchen der Blatt-Folien = 1 cm am Lineal
+    malen();
+  }
+  function stil(ctx, s, R) {
+    ctx.strokeStyle = ctx.fillStyle = s.marker ? markerFarbe(s.farbe) : s.farbe;
+    ctx.lineWidth = s.breite * R.w;
+    if (s.farbe === '#ffffff' && !s.marker) { ctx.shadowColor = 'rgba(0,0,0,.45)'; ctx.shadowBlur = 2; } else ctx.shadowBlur = 0;
+  }
+  function zeichne(s, R) {
+    const p = s.pkte;
+    if (!p.length) return;
+    const ctx = s.marker ? markerCtx(s.farbe) : flaeche.getContext('2d');
+    const X = x => R.x0 + x * R.w, Y = y => R.y0 + y * R.h;
+    stil(ctx, s, R);
+    if (p.length === 1) {                    // Punkt
+      ctx.beginPath(); ctx.arc(X(p[0][0]), Y(p[0][1]), ctx.lineWidth / 2, 0, Math.PI * 2); ctx.fill(); return;
+    }
+    ctx.beginPath(); ctx.moveTo(X(p[0][0]), Y(p[0][1]));
+    for (let i = 1; i < p.length - 1; i++) {
+      const mx = X((p[i][0] + p[i + 1][0]) / 2), my = Y((p[i][1] + p[i + 1][1]) / 2);
+      ctx.quadraticCurveTo(X(p[i][0]), Y(p[i][1]), mx, my);
+    }
+    const l = p[p.length - 1]; ctx.lineTo(X(l[0]), Y(l[1]));
+    ctx.stroke();
+  }
+  // Fluessig auf dem iPad: Ein Strich wird Stueck fuer Stueck gezeichnet, nie die ganze Ebene mit allen Strichen neu.
+  // Aufsetzen (nur ein Punkt): der Punkt. Jede Bewegung: die neuen Kurvenstuecke (ab = erstes neues, wie in zeichne).
+  // Absetzen (ende): das letzte gerade Stueck bis zum Endpunkt. Kosten bleiben gleich, egal wie voll die Folie ist.
+  // Die Ueberlappungen der Stuecke fallen nicht auf: Stiftfarben sind deckend, jede Markerfarbe malt deckend auf ihre
+  // eigene Ebene; danach wird nur das Rechteck um das neue Stueck neu gemischt (mischen).
+  // Weisser Stift: sein Schatten wuerde an jeder Naht grau, darum dort wie bisher die ganze Ebene neu.
+  function weiter(s, ab, ende) {
+    if (s.farbe === '#ffffff' && !s.marker) { malen('stift'); return; }
+    const R = rahmen(), p = s.pkte, n = p.length, c = s.marker ? markerCtx(s.farbe) : ctx;
+    const punkt = i => [R.x0 + p[i][0] * R.w, R.y0 + p[i][1] * R.h];
+    const mitte = i => [R.x0 + (p[i][0] + p[i + 1][0]) / 2 * R.w, R.y0 + (p[i][1] + p[i + 1][1]) / 2 * R.h];
+    c.save(); c.lineCap = 'round'; c.lineJoin = 'round';
+    stil(c, s, R);
+    if (n === 1) {                           // Aufsetzen: Punkt (wie in zeichne)
+      if (ende) { c.restore(); return; }     // nur getippt: der Punkt steht schon
+      ab = 1; c.beginPath(); c.arc(...punkt(0), c.lineWidth / 2, 0, Math.PI * 2); c.fill();
+    } else {
+      ab = Math.max(ab, 1);
+      if (n - 2 < ab && !ende) { c.restore(); return; }
+      c.beginPath(); c.moveTo(...(ab === 1 ? punkt(0) : mitte(ab - 1)));
+      for (let i = ab; i <= n - 2; i++) c.quadraticCurveTo(...punkt(i), ...mitte(i));
+      if (ende) c.lineTo(...punkt(n - 1));
+      c.stroke();
+    }
+    c.restore();
+    if (!s.marker) return;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (let i = ab - 1; i < n; i++) {
+      const [x, y] = punkt(Math.max(i, 0));
+      x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+    }
+    const rand = s.breite * R.w / 2 + 2;
+    const X0 = Math.max(0, Math.floor((x0 - rand) * mr)), Y0 = Math.max(0, Math.floor((y0 - rand) * mr));
+    const X1 = Math.min(markerFlaeche.width, Math.ceil((x1 + rand) * mr)), Y1 = Math.min(markerFlaeche.height, Math.ceil((y1 + rand) * mr));
+    mischen(X0, Y0, X1 - X0, Y1 - Y0);
+  }
+  // Nur die Ebene neu zeichnen, die sich aendert: Beim Schreiben bleibt die Markerflaeche unberuehrt und umgekehrt
+  // (ebene 'stift' oder 'marker'; ohne Angabe beide, z. B. nach Radieren, Rueckgaengig, Folienwechsel).
+  function malen(ebene) {
+    const stift = ebene !== 'marker', marker = ebene !== 'stift', R = rahmen();
+    if (!ebene) linealMalen();
+    if (marker) {                            // Ebenen von Farben, die nicht mehr vorkommen, fallen weg (Speicher)
+      const farben = new Set(striche().filter(s => s.marker).map(s => s.farbe));
+      markerEbenen.forEach((c, f) => { if (farben.has(f)) c.clearRect(0, 0, W, H); else markerEbenen.delete(f); });
+      striche().forEach(s => { if (s.marker) zeichne(s, R); });
+      mischen();
+    }
+    if (!stift) return;
+    ctx.clearRect(0, 0, W, H);
+    ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    const lassoPfad = () => { ctx.beginPath();
+      lasso.pfad.forEach(([x, y], i) => ctx[i ? 'lineTo' : 'moveTo'](R.x0 + x * R.w, R.y0 + y * R.h)); };
+    if (an && lasso && lasso.auswahl) {       // fertiges Lasso leicht getoent, unter der Schrift
+      lassoPfad(); ctx.fillStyle = 'rgba(15,61,74,.06)'; ctx.fill();
+    }
+    striche().forEach(s => { if (!s.marker) zeichne(s, R); });
+    if (an && werkzeug === 'radierer' && zeiger) {          // Radierer-Kreis zeigt, wie viel er erwischt
+      ctx.shadowBlur = 0; ctx.lineWidth = 1.5; ctx.setLineDash([4, 3]);
+      ctx.strokeStyle = '#0f3d4a'; ctx.fillStyle = 'rgba(255,255,255,.35)';
+      ctx.beginPath(); ctx.arc(R.x0 + zeiger[0] * R.w, R.y0 + zeiger[1] * R.h, radius(R), 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
+    if (an && lasso) {                       // Lasso gestrichelt; fertig: geschlossen (Endpunkt -> Startpunkt)
+      lassoStil(ctx); lassoPfad();
+      if (lasso.auswahl) ctx.closePath();
+      ctx.stroke();
+    }
+    ctx.restore();
+    leisteSetzen(R);
+  }
+
+  /* Lasso wie in Goodnotes: einkreisen (gestrichelt; setzt man vor dem Startpunkt ab, schliesst eine gerade Linie
+     zum Startpunkt), dann alle ausgewaehlten Striche (Stift und Textmarker) als Ganzes verschieben. Ausgewaehlt ist ein
+     Strich, wenn mindestens die Haelfte seiner Punkte im Lasso liegt. Die Auswahl bleibt nach dem Verschieben stehen
+     (nachschieben); jede Verschiebung ist ein Schritt fuers Rueckgaengigmachen. Pencil/Maus ausserhalb der Auswahl:
+     Auswahl weg und gleich ein neues Lasso; ein Finger-Tipp ausserhalb: Auswahl weg (Finger verschieben nie).
+     Striche in den Rueckgaengig-Zustaenden werden nie veraendert: Beim Verschieben ersetzen Kopien die ausgewaehlten
+     Striche in der Liste der Folie. Fluessig: Die Stiftflaeche wird je Bewegung neu gemalt (wie beim Radierer), die
+     Markerflaechen nur im Rechteck, das die ausgewaehlten Markierungen alt und neu bedecken (markerNeu). */
+  function lassoStil(c) {
+    c.shadowBlur = 0; c.lineWidth = 1.5; c.lineCap = 'butt'; c.lineJoin = 'round';
+    c.setLineDash([6, 5]); c.strokeStyle = '#0f3d4a';
+  }
+  function lassoWeiter(ab) {                 // nur die neuen Stuecke des Lassos; das Strichmuster setzt nahtlos fort
+    const p = lasso.pfad, R = rahmen();
+    ctx.save(); lassoStil(ctx); ctx.lineDashOffset = lasso.laenge;
+    ctx.beginPath(); ctx.moveTo(R.x0 + p[ab][0] * R.w, R.y0 + p[ab][1] * R.h);
+    for (let i = ab + 1; i < p.length; i++) {
+      ctx.lineTo(R.x0 + p[i][0] * R.w, R.y0 + p[i][1] * R.h);
+      lasso.laenge += Math.hypot((p[i][0] - p[i - 1][0]) * R.w, (p[i][1] - p[i - 1][1]) * R.h);
+    }
+    ctx.stroke(); ctx.restore();
+  }
+  function innen(pfad, x, y) {               // Punkt im (geschlossenen) Lasso? Strahl nach rechts, Kreuzungen zaehlen
+    let drin = false;
+    for (let i = 0, j = pfad.length - 1; i < pfad.length; j = i++) {
+      const [xi, yi] = pfad[i], [xj, yj] = pfad[j];
+      if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) drin = !drin;
+    }
+    return drin;
+  }
+  /* Treffer auf Striche ueber ihre Strecken, nicht ueber ihre Punkte: Eine gerade Linie hat nur zwei Punkte (ihre
+     Enden) – Radierer und Lasso trafen sie frueher nur dort. Auch ein schnell gezogener Radierer springt zwischen zwei
+     Meldungen ueber duenne Linien: Darum zaehlt die Strecke, die er seit der letzten Meldung zurueckgelegt hat. */
+  function abstandPS([px, py], [ax, ay], [bx, by]) {        // Punkt zu Strecke, alles in px
+    const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
+    const t = l2 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / l2)) : 0;
+    return Math.hypot(px - ax - t * dx, py - ay - t * dy);
+  }
+  function abstandSS(a, b, c, d) {                          // Strecke a-b zu Strecke c-d, in px (0, wenn sie sich kreuzen)
+    const k = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+    if (k(a, b, c) * k(a, b, d) < 0 && k(c, d, a) * k(c, d, b) < 0) return 0;
+    return Math.min(abstandPS(a, c, d), abstandPS(b, c, d), abstandPS(c, a, b), abstandPS(d, a, b));
+  }
+  function beruehrt(s, a, b, d, R) {                        // kommt die Strecke a-b (relativ) dem Strich s naeher als d px?
+    const P = q => [q[0] * R.w, q[1] * R.h], A = P(a), B = P(b), k = s.pkte;
+    if (k.length === 1) return abstandPS(P(k[0]), A, B) < d;
+    for (let i = 1; i < k.length; i++) if (abstandSS(P(k[i - 1]), P(k[i]), A, B) < d) return true;
+    return false;
+  }
+  function abtasten(s, R) {                                 // Punkte entlang des Strichs, hoechstens 5 px auseinander
+    const k = s.pkte, aus = [k[0]];
+    for (let i = 1; i < k.length; i++) {
+      const [x0, y0] = k[i - 1], [x1, y1] = k[i], n = Math.max(1, Math.ceil(Math.hypot((x1 - x0) * R.w, (y1 - y0) * R.h) / 5));
+      for (let j = 1; j <= n; j++) aus.push([x0 + (x1 - x0) * j / n, y0 + (y1 - y0) * j / n]);
+    }
+    return aus;
+  }
+  function auswaehlen() {                    // Lasso fertig gezogen: Striche waehlen; leere Auswahl = kein Lasso
+    const p = lasso.pfad, R = rahmen();      // mindestens die Haelfte der Laenge im Lasso (abgetastet, siehe oben)
+    const auswahl = p.length < 3 ? [] : striche().filter(s => {
+      const k = abtasten(s, R);
+      return k.reduce((n, [x, y]) => n + innen(p, x, y), 0) * 2 >= k.length;
+    });
+    lasso = auswahl.length ? {...lasso, auswahl} : null;
+    malen('stift');
+  }
+  function abwaehlen() {
+    flaeche.classList.remove('verschiebbar');
+    if (lasso) { lasso = null; malen('stift'); }
+  }
+  function getroffen([x, y]) {               // in der Auswahl: im Lasso oder auf einem ausgewaehlten Strich
+    if (!lasso || !lasso.auswahl) return false;
+    if (innen(lasso.pfad, x, y)) return true;
+    const R = rahmen();
+    return lasso.auswahl.some(s => beruehrt(s, [x, y], [x, y], s.breite * R.w / 2 + 10, R));
+  }
+  function anfassen(p) {                     // Verschieben beginnt: Kopien statt der ausgewaehlten Striche
+    const paare = lasso.auswahl.map(s => [s, {...s}]), kopie = new Map(paare);
+    const vorher = striche();
+    setzen(vorher.map(s => kopie.get(s) || s));
+    lasso.auswahl = paare.map(([, k]) => k);
+    const marker = paare.filter(([s]) => s.marker).map(([s]) => s);
+    let mbox = null;                          // Rechteck (relativ) um die ausgewaehlten Markierungen
+    if (marker.length) {
+      mbox = [Infinity, Infinity, -Infinity, -Infinity];
+      marker.forEach(s => s.pkte.forEach(([x, y]) => {
+        mbox[0] = Math.min(mbox[0], x); mbox[1] = Math.min(mbox[1], y); mbox[2] = Math.max(mbox[2], x); mbox[3] = Math.max(mbox[3], y);
+      }));
+      mbox.rand = Math.max(...marker.map(s => s.breite)) * rahmen().w / 2 + 2;
+    }
+    strich = {verschieben: true, start: p, dx: 0, dy: 0, vorher, paare, pfad: lasso.pfad, mbox};
+  }
+  function verschieben([x, y]) {
+    const s = strich, dx = x - s.start[0], dy = y - s.start[1], adx = s.dx, ady = s.dy;
+    if (dx === adx && dy === ady) return;
+    s.dx = dx; s.dy = dy;
+    s.paare.forEach(([o, k]) => { k.pkte = o.pkte.map(([px, py]) => [px + dx, py + dy]); });
+    lasso.pfad = s.pfad.map(([px, py]) => [px + dx, py + dy]);
+    if (s.mbox) {
+      const [x0, y0, x1, y1] = s.mbox, r = s.mbox.rand, R = rahmen();
+      markerNeu(R.x0 + (Math.min(adx, dx) + x0) * R.w - r, R.y0 + (Math.min(ady, dy) + y0) * R.h - r,
+        R.x0 + (Math.max(adx, dx) + x1) * R.w + r, R.y0 + (Math.max(ady, dy) + y1) * R.h + r, R);
+    }
+    malen('stift');
+  }
+  function markerNeu(x0, y0, x1, y1, R) {    // Markerflaechen nur in diesem Rechteck (px der Flaeche) neu malen und mischen
+    const X0 = Math.max(0, Math.floor(x0 * mr)), Y0 = Math.max(0, Math.floor(y0 * mr));   // aufs Pixelraster: keine Naehte
+    const X1 = Math.min(markerFlaeche.width, Math.ceil(x1 * mr)), Y1 = Math.min(markerFlaeche.height, Math.ceil(y1 * mr));
+    if (X1 <= X0 || Y1 <= Y0) return;
+    const x = X0 / mr, y = Y0 / mr, w = (X1 - X0) / mr, h = (Y1 - Y0) / mr;
+    markerEbenen.forEach((c, f) => {
+      c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip(); c.clearRect(x, y, w, h);
+      striche().forEach(s => { if (s.marker && s.farbe === f) zeichne(s, R); });
+      c.restore();
+    });
+    mischen(X0, Y0, X1 - X0, Y1 - Y0);
+  }
+
+  /* Auswahl-Leiste wie in Goodnotes: Unter einer fertigen Lasso-Auswahl (kein Platz: darueber, sonst unten im
+     sichtbaren Ausschnitt) steht eine kleine Leiste. Ihr erster Knopf zeigt die Farbe der Auswahl, sind alle Striche
+     gleich gefaerbt, sonst einen Farbkreis; er klappt "Farbe ändern" mit den Stiftfarben auf. Jeder Tipp auf eine Farbe
+     faerbt die ganze Auswahl um (ein Schritt fuers Rueckgaengigmachen), das Feld bleibt offen. Textmarker werden mit
+     umgefaerbt, nur nicht weiss (unsichtbar). Ein Tipp daneben oder Esc schliesst das Feld, die Auswahl bleibt; der
+     Tipp tut sonst nichts. Der Knopf daneben klappt "Strichdicke ändern" auf (dünn, mittel, dick wie im Stiftmenue):
+     Stiftstriche bekommen die Stiftdicke, Textmarker die Markerdicke der Stufe; gedrueckt ist die Stufe, wenn alle
+     Striche sie haben. Sonst wie "Farbe ändern"; es ist immer hoechstens eines der beiden Felder offen. Der Muelleimer (auch Entf/Ruecktaste) loescht die ausgewaehlten Striche, ein Schritt
+     fuers Rueckgaengigmachen; Auswahl und Leiste sind danach weg. Beim Verschieben ist die Leiste weg, danach wieder da.
+     Duplizieren: Kopie DUPLIKAT_PX nach rechts unten, die Kopie ist dann ausgewaehlt. Ausschneiden (auch Strg/Cmd+X):
+     wie der Muelleimer, die Striche kommen aber in die Ablage (gilt im ganzen Tafelbild, auf jeder Folie; Neuladen
+     leert sie). Einfuegen: mit dem Lasso (Pencil/Maus) auf die Folie tippen, ohne dass etwas ausgewaehlt ist -> dort
+     erscheint "Einfügen"; ein Tipp darauf setzt die Ablage mittig an diese Stelle (im sichtbaren Teil der Folie),
+     ausgewaehlt. Der naechste Tipp daneben oder Esc schliesst es. Strg/Cmd+V fuegt an der alten Stelle ein (und
+     waehlt das Lasso). Jedes Einfuegen und Duplizieren ist ein Schritt fuers Rueckgaengigmachen.
+     Weitere Knoepfe: ein <button data-aktion="..."> in LEISTE und die Funktion in AKTIONEN.
+     Hineingezoomt behalten Leiste und Feld ihre Groesse auf dem Bildschirm (scale 1/zoom, wie die Werkzeuge). */
+  const HAKEN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" ' +
+    'stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const LEISTE = '<button type="button" class="auswahl-farbe" data-aktion="farbe" aria-haspopup="true" aria-expanded="false">' +
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 10.5 4 4 4-4" fill="none" stroke="currentColor" ' +
+    'stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>' +
+    '<button type="button" class="auswahl-dicke" data-aktion="dicke" aria-haspopup="true" aria-expanded="false">' +
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-linecap="round">' +
+    '<path d="M4.5 5.5h15" stroke-width="1.3"/><path d="M4.5 11h15" stroke-width="2.5"/><path d="M4.5 17.5h15" stroke-width="4.2"/></g></svg></button>' +
+    '<span class="auswahl-trenner"></span>' +
+    '<button type="button" class="auswahl-ausschneiden" data-aktion="ausschneiden" title="Ausschneiden (Strg+X)" aria-label="Ausschneiden">' +
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">' +
+    '<circle cx="6" cy="6" r="2.8"/><circle cx="6" cy="18" r="2.8"/><path d="M8.2 7.7 20 17M8.2 16.3 20 7M13.4 12h0"/></g></svg></button>' +
+    '<button type="button" class="auswahl-duplizieren" data-aktion="duplizieren" title="Duplizieren" aria-label="Duplizieren">' +
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
+    '<path d="M15.5 8.5V5.5a2 2 0 0 0-2-2h-8a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h3"/><rect x="8.5" y="8.5" width="12" height="12" rx="2"/>' +
+    '<path d="M14.5 11.5v6M11.5 14.5h6"/></g></svg></button>' +
+    '<button type="button" class="auswahl-loeschen" data-aktion="loeschen" title="Auswahl löschen" aria-label="Auswahl löschen">' +
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">' +
+    '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></g></svg></button>';
+  const leiste = Object.assign(document.createElement('div'), {className: 'auswahl-leiste', hidden: true, innerHTML: LEISTE});
+  leiste.setAttribute('role', 'toolbar'); leiste.setAttribute('aria-label', 'Auswahl');
+  const farbFeld = Object.assign(document.createElement('div'), {className: 'auswahl-feld auswahl-farben', hidden: true,
+    innerHTML: '<div class="auswahl-titel">Farbe ändern</div><div class="auswahl-raster">' + FARBEN.map(([name, wert]) =>
+      `<button type="button" data-farbe="${wert}" style="--farbe:${wert}" class="${hell(wert) ? 'hell' : ''}" ` +
+      `title="${name}" aria-label="${name}" aria-pressed="false">${HAKEN}</button>`).join('') + '</div>'});
+  farbFeld.setAttribute('role', 'group'); farbFeld.setAttribute('aria-label', 'Farbe ändern');
+  const DICKE_NAMEN = ['dünn', 'mittel', 'dick'];
+  const dickeFeld = Object.assign(document.createElement('div'), {className: 'auswahl-feld auswahl-dicken', hidden: true,
+    innerHTML: '<div class="auswahl-titel">Strichdicke ändern</div><div class="auswahl-raster">' + DICKE_NAMEN.map((name, i) =>
+      `<button type="button" data-dicke="${i}" title="${name}" aria-label="${name}" aria-pressed="false">` +
+      `<span style="--d:${[5, 9, 15][i]}px"></span></button>`).join('') + '</div>'});
+  dickeFeld.setAttribute('role', 'group'); dickeFeld.setAttribute('aria-label', 'Strichdicke ändern');
+  const einfuegenKnopf = Object.assign(document.createElement('button'), {type: 'button', className: 'auswahl-einfuegen',
+    hidden: true, textContent: 'Einfügen'});
+  bereich.append(leiste, farbFeld, dickeFeld, einfuegenKnopf);
+  const DUPLIKAT_PX = 24;                    // Versatz der Kopie beim Duplizieren (px der Folie)
+  let ablage = null;                         // ausgeschnitten: {striche, pfad (Lasso), box [x0, y0, x1, y1]} relativ
+  let einfuegenBei = null;                   // Stelle (relativ zum Rahmen), an der "Einfügen" steht
+  let einfuegenWeg = null;                   // der pointerdown, der "Einfügen" gerade geschlossen hat
+  const farbKnopf = leiste.querySelector('.auswahl-farbe'), dickeKnopf = leiste.querySelector('.auswahl-dicke');
+  const FELDER = {farbe: [farbFeld, farbKnopf], dicke: [dickeFeld, dickeKnopf]};   // Aktion -> [Feld, Knopf]
+  let feldOffen = null;                      // 'farbe', 'dicke' oder null
+  function hell(hex) {                       // heller Hintergrund: Haken und Pfeil dunkel
+    const n = parseInt(hex.slice(1), 16);
+    return .299 * (n >> 16) + .587 * ((n >> 8) & 255) + .114 * (n & 255) > 170;
+  }
+  const klappen = name => () => (feldOffen === name ? feldZu() : feldAuf(name));
+  const AKTIONEN = {farbe: klappen('farbe'), dicke: klappen('dicke'), ausschneiden, duplizieren, loeschen: auswahlLoeschen};
+  einfuegenKnopf.addEventListener('click', () => { if (einfuegenBei) einfuegen(einfuegenBei); });
+  leiste.addEventListener('click', e => {
+    const b = e.target.closest('[data-aktion]');
+    if (b && AKTIONEN[b.dataset.aktion]) AKTIONEN[b.dataset.aktion]();
+  });
+  farbFeld.addEventListener('click', e => {
+    const b = e.target.closest('[data-farbe]');
+    if (b && !b.disabled) umfaerben(b.dataset.farbe);
+  });
+  dickeFeld.addEventListener('click', e => {
+    const b = e.target.closest('[data-dicke]');
+    if (b) verdicken(Number(b.dataset.dicke));
+  });
+  function feldAuf(name) {
+    feldZu();
+    const [feld, knopf] = FELDER[name];
+    feld.hidden = false; knopf.setAttribute('aria-expanded', 'true'); feldOffen = name;
+    leisteSetzen();
+  }
+  function feldZu() {
+    Object.values(FELDER).forEach(([feld, knopf]) => { feld.hidden = true; knopf.setAttribute('aria-expanded', 'false'); });
+    feldOffen = null;
+  }
+  // Ein Tipp neben Leiste und Feld schliesst das Feld; auf der Folie tut er sonst nichts (kein neues Lasso, kein Abwaehlen)
+  // "Einfügen" schliesst jeder pointerdown daneben; der Tipp tut sonst, was er immer tut (nur kein neues "Einfügen")
+  document.addEventListener('pointerdown', e => {
+    if (einfuegenBei && e.target !== einfuegenKnopf) { einfuegenZu(); einfuegenWeg = e; }
+  }, true);
+  document.addEventListener('pointerdown', e => {
+    if (!feldOffen || FELDER[feldOffen][0].contains(e.target) || leiste.contains(e.target)) return;
+    feldZu();
+    if (e.target === flaeche) { e.stopPropagation(); if (e.pointerType !== 'touch') e.preventDefault(); }
+  }, true);
+  function umfaerben(f) {
+    aendern(s => (s.farbe !== f && !(s.marker && f === '#ffffff') ? {...s, farbe: f} : null));
+  }
+  const dickeVon = (s, i) => DICKEN[s.marker ? 'marker' : 'stift'][i] / einheiten();   // relativ, wie strich.breite
+  const stufe = s => [0, 1, 2].find(i => Math.abs(s.breite - dickeVon(s, i)) < 1e-6) ?? -1;
+  function verdicken(i) {
+    aendern(s => (stufe(s) !== i ? {...s, breite: dickeVon(s, i)} : null));
+  }
+  function aendern(kopie) {                  // Kopien (kopie(s), null: bleibt) ersetzen die Striche (siehe anfassen)
+    if (!lasso || !lasso.auswahl) return;
+    const neu = new Map();
+    lasso.auswahl.forEach(s => { const k = kopie(s); if (k) neu.set(s, k); });
+    if (!neu.size) return;
+    const vorher = striche();
+    merken(vorher);
+    setzen(vorher.map(s => neu.get(s) || s));
+    lasso.auswahl = lasso.auswahl.map(s => neu.get(s) || s);
+    malen(); geaendert();
+  }
+  function auswahlLoeschen() {               // die ausgewaehlten Striche weg (Rueckgaengig holt sie zurueck)
+    if (!lasso || !lasso.auswahl) return;
+    const weg = new Set(lasso.auswahl), vorher = striche();
+    merken(vorher);
+    setzen(vorher.filter(s => !weg.has(s)));
+    lasso = null; feldZu();
+    malen(); geaendert();
+  }
+  const verschoben = (liste, dx, dy) => liste.map(s => ({...s, pkte: s.pkte.map(([x, y]) => [x + dx, y + dy])}));
+  const pfadVerschoben = (pfad, dx, dy) => pfad.map(([x, y]) => [x + dx, y + dy]);
+  function ausschneiden() {
+    if (!lasso || !lasso.auswahl) return;
+    const box = [Infinity, Infinity, -Infinity, -Infinity];
+    lasso.auswahl.forEach(s => s.pkte.forEach(([x, y]) => {
+      box[0] = Math.min(box[0], x); box[1] = Math.min(box[1], y); box[2] = Math.max(box[2], x); box[3] = Math.max(box[3], y);
+    }));
+    ablage = {striche: lasso.auswahl.slice(), pfad: lasso.pfad.slice(), box};
+    auswahlLoeschen();
+  }
+  function hinzu(neu, pfad) {                // neue Striche obenauf, ausgewaehlt; ein Schritt fuers Rueckgaengigmachen
+    const vorher = striche();
+    merken(vorher);
+    setzen(vorher.concat(neu));
+    lasso = {pfad, auswahl: neu, laenge: 0};
+    feldZu(); einfuegenZu();
+    if (werkzeug !== 'lasso') { werkzeug = 'lasso'; markieren(); }
+    malen(); geaendert();
+  }
+  function duplizieren() {
+    if (!lasso || !lasso.auswahl) return;
+    const R = rahmen(), dx = DUPLIKAT_PX / R.w, dy = DUPLIKAT_PX / R.h;
+    hinzu(verschoben(lasso.auswahl, dx, dy), pfadVerschoben(lasso.pfad, dx, dy));
+  }
+  function einfuegen(ziel) {                 // ziel: Mitte der Ablage dorthin (relativ zum Rahmen); ohne: alte Stelle
+    if (!ablage) return;
+    const [x0, y0, x1, y1] = ablage.box, R = rahmen();
+    let dx = ziel ? ziel[0] - (x0 + x1) / 2 : 0, dy = ziel ? ziel[1] - (y0 + y1) / 2 : 0;
+    if (ziel) {                              // im Folienbereich halten (wenn es hineinpasst); relativ zum Rahmen:
+      const l = -R.x0 / R.w, o = -R.y0 / R.h, b = W / R.w, h = H / R.h;   // links, oben, Breite, Hoehe
+      if (x1 - x0 <= b) dx = Math.max(l - x0, Math.min(l + b - x1, dx));
+      if (y1 - y0 <= h) dy = Math.max(o - y0, Math.min(o + h - y1, dy));
+    }
+    hinzu(verschoben(ablage.striche, dx, dy), pfadVerschoben(ablage.pfad, dx, dy));
+  }
+  function einfuegenZeigen(p) { einfuegenBei = p; einfuegenSetzen(); }
+  function einfuegenZu() { einfuegenBei = null; einfuegenKnopf.hidden = true; }
+  function einfuegenSetzen() {               // "Einfügen" mittig ueber der Stelle (kein Platz: darunter)
+    if (!einfuegenBei || !an || werkzeug !== 'lasso' || !ablage) { if (einfuegenBei || !einfuegenKnopf.hidden) einfuegenZu(); return; }
+    einfuegenKnopf.hidden = false;
+    const k = 1 / zoom(), a = sichtbar(), rand = 8 * k, R = rahmen();
+    const x = R.x0 + einfuegenBei[0] * R.w, y = R.y0 + einfuegenBei[1] * R.h;
+    einfuegenKnopf.style.transform = `scale(${k})`;
+    const bw = einfuegenKnopf.offsetWidth * k, bh = einfuegenKnopf.offsetHeight * k;
+    let top = y - 14 * k - bh;
+    if (top < a.y0 + rand) top = y + 14 * k;
+    einfuegenKnopf.style.left = Math.max(a.x0 + rand, Math.min(a.x1 - rand - bw, x - bw / 2)) + 'px';
+    einfuegenKnopf.style.top = top + 'px';
+  }
+  function sichtbar() {                      // sichtbarer Teil der Folienflaeche in ihren px (hineingezoomt kleiner)
+    const r = bereich.getBoundingClientRect(), a = ausschnitt();
+    return {x0: Math.max(0, a.l - r.left), y0: Math.max(0, a.t - r.top),
+      x1: Math.min(W, a.l + a.w - r.left), y1: Math.min(H, a.t + a.h - r.top)};
+  }
+  function leisteSetzen(R) {                 // nach jedem Malen der Stiftflaeche, Zoomen und Verschieben
+    einfuegenSetzen();
+    if (!an || !lasso || !lasso.auswahl || (strich && strich.verschieben)) {
+      if (!leiste.hidden) { leiste.hidden = true; feldZu(); }
+      return;
+    }
+    const farben = new Set(lasso.auswahl.map(s => s.farbe)), eine = farben.size === 1 ? [...farben][0] : null;
+    const name = eine && (FARBEN.find(([, w]) => w === eine) || [eine])[0];
+    farbKnopf.classList.toggle('bunt', !eine);
+    farbKnopf.classList.toggle('hell', Boolean(eine && hell(eine)));
+    if (eine) farbKnopf.style.setProperty('--farbe', eine);
+    farbKnopf.title = eine ? `Farbe: ${name} (ändern)` : 'Mehrere Farben (ändern)';
+    farbKnopf.setAttribute('aria-label', farbKnopf.title);
+    const nurMarker = lasso.auswahl.every(s => s.marker);
+    farbFeld.querySelectorAll('[data-farbe]').forEach(b => {
+      b.setAttribute('aria-pressed', String(b.dataset.farbe === eine));
+      b.disabled = nurMarker && b.dataset.farbe === '#ffffff';    // weisser Textmarker waere unsichtbar
+    });
+    const stufen = new Set(lasso.auswahl.map(stufe)), st = stufen.size === 1 ? [...stufen][0] : -1;
+    dickeKnopf.title = st >= 0 ? `Strichdicke: ${DICKE_NAMEN[st]} (ändern)` : 'Strichdicke ändern';
+    dickeKnopf.setAttribute('aria-label', dickeKnopf.title);
+    dickeFeld.style.setProperty('--farbe', eine && !hell(eine) ? eine : '#1b1f24');
+    dickeFeld.querySelectorAll('[data-dicke]').forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.dicke) === st)));
+    leiste.hidden = false;
+    // Rechteck um Lasso und ausgewaehlte Striche, px der Folienflaeche
+    if (!R) R = rahmen();
+    const box = [Infinity, Infinity, -Infinity, -Infinity];
+    const dazu = (x, y, r) => { x = R.x0 + x * R.w; y = R.y0 + y * R.h;
+      box[0] = Math.min(box[0], x - r); box[1] = Math.min(box[1], y - r);
+      box[2] = Math.max(box[2], x + r); box[3] = Math.max(box[3], y + r); };
+    lasso.pfad.forEach(([x, y]) => dazu(x, y, 0));
+    lasso.auswahl.forEach(s => s.pkte.forEach(([x, y]) => dazu(x, y, s.breite * R.w / 2)));
+    const k = 1 / zoom(), a = sichtbar(), rand = 12 * k;
+    leiste.style.transform = farbFeld.style.transform = dickeFeld.style.transform = `scale(${k})`;
+    const lw = leiste.offsetWidth * k, lh = leiste.offsetHeight * k;
+    let top = box[3] + rand;
+    if (top + lh > a.y1 - rand) { top = box[1] - rand - lh; if (top < a.y0 + rand) top = a.y1 - rand - lh; }
+    const left = Math.max(a.x0 + rand, Math.min(a.x1 - rand - lw, (box[0] + box[2]) / 2 - lw / 2));
+    leiste.style.left = left + 'px'; leiste.style.top = top + 'px';
+    if (!feldOffen) return;
+    // Feld unter der Leiste (kein Platz: darueber), mittig unter seinem Knopf, im sichtbaren Ausschnitt
+    const [feld, fk] = FELDER[feldOffen];
+    const fw = feld.offsetWidth * k, fh = feld.offsetHeight * k, abst = 8 * k;
+    const mitte = left + (fk.offsetLeft + fk.offsetWidth / 2) * k;
+    let ftop = top + lh + abst;
+    if (ftop + fh > a.y1 - abst && top - abst - fh >= a.y0) ftop = top - abst - fh;
+    feld.style.left = Math.max(a.x0 + abst, Math.min(a.x1 - abst - fw, mitte - fw / 2)) + 'px';
+    feld.style.top = ftop + 'px';
+  }
+
+  // iPad: Vollbild waehrend des Schreibens verlassen und danach wiederherstellen (wie beim Laser, siehe dort)
+  const IPAD = /iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  let vollbildVorher = false;
+  function schalten(neu, uebergabe) {         // uebergabe: der Laser uebernimmt direkt (siehe Laser)
+    if (neu === an) return false;
+    const erbe = neu && window.TafelLaser && window.TafelLaser.an() ? window.TafelLaser.schalten(false, true) : false;
+    let vorher = false;
+    if (IPAD) {
+      if (neu) {
+        const voll = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+        vollbildVorher = voll || erbe;
+        if (voll) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+      } else if (uebergabe) { vorher = vollbildVorher; vollbildVorher = false; }
+      else if (vollbildVorher) {
+        vollbildVorher = false;
+        const el = document.documentElement, rf = el.requestFullscreen || el.webkitRequestFullscreen;
+        if (rf) { const pr = rf.call(el); if (pr && pr.catch) pr.catch(() => {}); }
+      }
+    }
+    an = neu; strich = null; zeiger = null; lasso = null; gerade = null; linie = null; geste = null; ruhig();
+    flaeche.classList.remove('verschiebbar');
+    flaeche.classList.toggle('aktiv', an);
+    palette.hidden = !an;
+    knopf.setAttribute('aria-pressed', String(an));
+    knopf.closest('.stift-gruppe').classList.toggle('offen', an);
+    document.querySelector('.folien-kopf').classList.toggle('stift-an', an);   // Leiste ersetzt die Reiter
+    document.body.classList.toggle('stift-an', an);                             // Seitenenden auf Blaettern (TafelExport)
+    if (vv) schweben();
+    if (an) groesse(); else malen();
+    return vorher;
+  }
+  window.TafelStift = {schalten, an: () => an, malen: () => malen(), striche: () => striche().length, rueckgaengig, wiederholen,
+    werkzeug: () => werkzeug, auswahl: () => (lasso && lasso.auswahl ? lasso.auswahl.length : 0),
+    breite: () => striche().length ? striche()[striche().length - 1].breite * einheiten() : null,
+    breiten: () => striche().map(s => Math.round(s.breite * einheiten() * 100) / 100),   // fuer Tests: alle Striche, px bei 1600
+    // fuer Tests: Punkte des letzten Strichs in px der Folie (relativ mal Rahmengroesse)
+    punkte: () => { const R = rahmen(); return striche().length ? striche()[striche().length - 1].pkte.map(([x, y]) => [x * R.w, y * R.h]) : null; },
+    // fuer Tests: Lineal der aktuellen Folie (x, y: Mitte des Bands in px wie getBoundingClientRect; winkel 0-180 Grad;
+    // anker: Kante, die beim Zoomen liegen bleibt; dicke und cm in px der Seite); mit Angaben setzen (fehlende bleiben)
+    lineal(neu) {
+      const r = flaeche.getBoundingClientRect();
+      if (neu) {
+        const R = rahmen(), z = lineal() || (lineale.set(folie(), {an: false, x: (W / 2 - R.x0) / R.w, y: (H / 2 - R.y0) / R.h,
+          winkel: 0, anker: 0}), lineal());
+        const m = linealMitte(z);
+        if ('an' in neu) z.an = neu.an;
+        if ('winkel' in neu) z.winkel = neu.winkel;
+        if ('anker' in neu) z.anker = neu.anker;
+        mitteSetzen(z, 'x' in neu ? neu.x - r.left : m.cx, 'y' in neu ? neu.y - r.top : m.cy);
+        linealMalen(); markieren();
+      }
+      const z = lineal(), m = z && linealMitte(z);
+      return {an: Boolean(z && z.an), sichtbar: Boolean(linealLage()), x: z ? r.left + m.cx : null, y: z ? r.top + m.cy : null,
+        winkel: z ? grad(z.winkel) : null, anker: z ? z.anker || 0 : null, dicke: LINEAL_PX / zoom(), cm: rahmen().cm};
+    },
+    // fuer TafelSpeicher: alle Folien mit Schrift [[Folien-Element, Striche]] bzw. gemerkte Schrift vor die Folie legen
+    alle: () => [...seiten].filter(([, l]) => l.length), markerFarbe,
+    laden(f, liste) { seiten.set(f, liste.concat(seiten.get(f) || [])); if (f === folie()) malen(); },
+    // Seite verschwindet (myNotes: Dokument geschlossen): Striche, Verlauf und Lineal vergessen
+    entfernen(f) { seiten.delete(f); verlaeufe.delete(f); lineale.delete(f); if (f === folie()) malen(); }};
+
+  /* Rahmen der aktuellen Folie (Wirt-Vertrag TafelFolien.basis, siehe tinte/README.md), umgerechnet in px der
+     Zeichenflaechen: Ein Punkt [x, y] (relativ) liegt bei [x0 + x * w, y0 + y * h], eine Strichbreite b ist b * w px.
+     Tafelbild: der Folienbereich; auf Blatt-Folien (scrollen nach unten, bis 3 x) um den Scrollversatz verschoben,
+     damit die Schrift mit dem karierten Papier wandert. myNotes: die PDF-Seite. bl, bo: Ursprung in Client-px.
+     cm: px je cm am Lineal; e: px je Einheit der DICKEN (1600 Einheiten auf 32 cm, siehe LINEAL_CM). */
+  const einheiten = () => LINEAL_CM * window.TafelFolien.cmBreite(folie());   // Einheiten der DICKEN auf Rahmenbreite
+  function rahmen() {
+    const b = window.TafelFolien.basis(folie()), r = bereich.getBoundingClientRect(), w = b.breite || 1;
+    const cm = w / window.TafelFolien.cmBreite(folie());
+    return {x0: b.links - r.left, y0: b.oben - r.top, w, h: b.hoehe || 1, bl: b.links, bo: b.oben, cm, e: cm / LINEAL_CM};
+  }
+  const pos = (e, R = rahmen()) => [(e.clientX - R.bl) / R.w, (e.clientY - R.bo) / R.h];
+  document.addEventListener('scroll', e => {               // auch auf tmp-Folien (scroll steigt nicht auf: capture)
+    if (e.target === window.TafelFolien.scroller()) malen();
+  }, true);
+  const radius = R => DICKEN.radierer[dicke.radierer] * R.e;
+  function radieren(e, R = rahmen()) {      // der Weg des Radierers seit der letzten Meldung (strich.zuletzt) wischt
+    const p = pos(e, R), vor = strich.zuletzt || p, r = radius(R);
+    strich.zuletzt = p;
+    const liste = striche(), vorher = liste.length;
+    const rest = setzen(liste.filter(s => !beruehrt(s, vor, p, r + s.breite * R.w / 2, R)));
+    if (rest.length !== vorher) malen();
+  }
+  /* Gerade Linie wie in Goodnotes: Bleibt der Stift am Ende eines Strichs liegen (GERADE_MS, dabei hoechstens RUHE_PX
+     bewegt), wird der Strich zur geraden Linie vom Anfang bis zur Stiftspitze. Nur wenn er ungefaehr gerade war
+     (Abstand zur Verbindungslinie hoechstens 12 % ihrer Laenge, nie weiter als RUECK_MAX zurueck, also nicht hin und
+     her) und nicht zu kurz:
+     Handschrift mit Pausen bleibt, wie sie ist; nie wird eine Kurve daraus (Goodnotes macht Boegen). Danach zieht der
+     Stift das Ende der Linie mit, bis er abgesetzt wird. Stift und Textmarker; Pencil und Maus.
+     Einrasten (einrasten): Liegt ein Ende hoechstens ECKE_PX neben dem Ende einer anderen geraden Linie (Strich mit zwei
+     Punkten, gleiche Art), geht es genau dorthin – Ecken von Figuren schliessen sich (der Anfang beim Begradigen, das
+     Ende immer). Sonst waagrecht/senkrecht, wenn das Ende hoechstens RASTER_PX daneben liegt und hoechstens RASTER_GRAD:
+     die Hand weicht in px ab, nicht in Grad – kurze Linien rasten bis 8 Grad ein, eine 300 px lange nur noch bis gut 2,
+     leicht schraege Seiten eines Dreiecks bleiben schraeg. Beim Weiterziehen nur noch RASTER_PX_ZIEHEN; bis der Stift
+     sich nach dem Begradigen mehr als RUHE_PX bewegt, bleibt das Ende, wie es eingerastet ist (kein Flackern).
+     Bisher schiefgegangen: 8 Grad fuer jede Laenge – eine 5-8 Grad schraege Dreiecksseite war nicht zu zeichnen.
+     Bisher schiefgegangen: 600 ms Ruhe. Auf dem iPad endet ein ruhender Pencil nach etwa 0,5 s oft mit pointercancel
+     (iOS-Langdruck), dann wurde nie etwas gerade. Darum kuerzer, und ein pointercancel nach RUHE_MIN_MS Ruhe zaehlt
+     wie abgewartet. Mit ?stift-diagnose in der Adresse zeigt ein Kaestchen unten links, wie der letzte Strich endete.
+     Auch schiefgegangen: die Weglaenge (hoechstens 1,25-mal die Verbindungslinie) als Mass fuer hin und her. Der Pencil
+     meldet Hunderte leicht verrauschte Punkte (1-2 px), das Rauschen summiert sich: sichtbar gerade Striche kamen auf
+     1,3-1,75 (Diagnose vom iPad). Der groesste Rueckweg entlang der Linie summiert nichts, Rauschen bleibt bei ~10 px.
+     Der Zustand (ruhe) liegt nicht am Strich: TafelSpeicher und Lasso kopieren Striche mit allen Feldern. */
+  const GERADE_MS = 450, RUHE_MIN_MS = 200, RUHE_PX = 6, RASTER_GRAD = 8, RASTER_PX = 12, RASTER_PX_ZIEHEN = 6, ECKE_PX = 15;
+  const RUECK_MAX = l => Math.max(20, .15 * l);              // erlaubter Rueckweg in px bei Linienlaenge l
+  let ruhe = null;                                         // {pkt: wo der Stift zur Ruhe kam, seit, timer}
+  let gerade = null;                                       // der Strich, der gerade zur Linie wurde (bis zum Absetzen)
+  let geradeAb = null;                                     // wo der Stift beim Begradigen war (null: zieht schon)
+  let rast = '';                                           // wie das Ende zuletzt einrastete (fuer die Diagnose)
+  let pruefung = '';                                       // Ergebnis von begradigen (fuer die Diagnose)
+  const diagnose = /[?&]stift-diagnose\b/.test(location.search) && document.body.appendChild(Object.assign(
+    document.createElement('div'), {style: 'position:fixed;left:8px;bottom:8px;z-index:9999;pointer-events:none;' +
+      'background:rgba(0,0,0,.78);color:#fff;font:12px/1.4 ui-monospace,monospace;padding:6px 8px;border-radius:6px;white-space:pre'}));
+  function ruhen(s) {                                      // nach jeder Bewegung des Strichs s
+    const p = s.pkte[s.pkte.length - 1], R = rahmen();
+    if (ruhe && Math.hypot((p[0] - ruhe.pkt[0]) * R.w, (p[1] - ruhe.pkt[1]) * R.h) <= RUHE_PX) return;   // zittert nur
+    ruhig();
+    ruhe = {pkt: p, seit: performance.now(), timer: setTimeout(() => { if (strich === s) begradigen(s); }, GERADE_MS)};
+  }
+  function ruhig() { if (ruhe) clearTimeout(ruhe.timer); ruhe = null; }
+  function ecke(p, s, ausser) {                            // naechstes Ende einer anderen geraden Linie (oder null)
+    let beste = null, d0 = ECKE_PX;
+    const R = rahmen();
+    striche().forEach(o => {
+      if (o === s || o.pkte.length !== 2 || !o.marker !== !s.marker) return;
+      o.pkte.forEach(q => {
+        const d = Math.hypot((q[0] - p[0]) * R.w, (q[1] - p[1]) * R.h);
+        if (d <= d0 && !(ausser && q[0] === ausser[0] && q[1] === ausser[1])) { d0 = d; beste = q; }
+      });
+    });
+    return beste && [beste[0], beste[1]];
+  }
+  function einrasten(s, a, e, px) {                        // Endpunkt e der Linie ab a: Ecke, waagrecht, senkrecht, frei
+    const q = ecke(e, s, a);
+    if (q) { rast = 'Ecke'; return q; }
+    const R = rahmen(), dx = (e[0] - a[0]) * R.w, dy = (e[1] - a[1]) * R.h;
+    const tol = Math.min(px, Math.hypot(dx, dy) * Math.sin(RASTER_GRAD * Math.PI / 180));
+    if (Math.abs(dy) <= tol && Math.abs(dy) <= Math.abs(dx)) { rast = 'waagrecht'; return [e[0], a[1]]; }
+    if (Math.abs(dx) <= tol) { rast = 'senkrecht'; return [a[0], e[1]]; }
+    rast = 'frei'; return [e[0], e[1]];
+  }
+  function begradigen(s) {
+    const p = s.pkte, a = p[0], e = p[p.length - 1], R = rahmen();
+    const lx = (e[0] - a[0]) * R.w, ly = (e[1] - a[1]) * R.h, l = Math.hypot(lx, ly);
+    if (l < 30 * R.e) { pruefung = `zu kurz (${l.toFixed(0)} px)`; return; }   // Punkt oder kurzes Haekchen
+    // Abstand quer zur Linie; Rueckweg: wie weit der Stift entlang der Linie hinter seinen weitesten Punkt zurueckging
+    let abstand = 0, rueck = 0, weitest = 0;
+    for (let i = 1; i < p.length; i++) {
+      const dx = (p[i][0] - a[0]) * R.w, dy = (p[i][1] - a[1]) * R.h;
+      abstand = Math.max(abstand, Math.abs(lx * dy - ly * dx) / l);
+      const t = (lx * dx + ly * dy) / l;
+      weitest = Math.max(weitest, t); rueck = Math.max(rueck, weitest - t);
+    }
+    pruefung = `Abstand ${(100 * abstand / l).toFixed(1)} % (max 12), zurück ${rueck.toFixed(0)} px (max ${RUECK_MAX(l).toFixed(0)})`;
+    if (abstand > .12 * l || rueck > RUECK_MAX(l)) { pruefung = 'krumm: ' + pruefung; return; }
+    pruefung = 'GERADE: ' + pruefung;
+    gerade = s; geradeAb = e;
+    const start = ecke(a, s);
+    linieZiehen(s, e, RASTER_PX, start);
+    if (start) rast = 'Anfang an Ecke, Ende ' + rast;
+  }
+  function linieZiehen(s, ende, px, start) {              // gerade Linie neu zeichnen, Ende bei ende (start: neuer Anfang)
+    const a = start || s.pkte[0];
+    linieSetzen(s, [a, einrasten(s, a, ende, px)]);
+  }
+  function linieSetzen(s, pkte) {                         // Strich s wird zur Linie pkte = [a, b]; nur das Noetige neu malen
+    const alt = s.pkte;
+    s.pkte = pkte;
+    if (!s.marker) { malen('stift'); return; }
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    alt.concat(s.pkte).forEach(([x, y]) => {
+      x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y);
+    });
+    const R = rahmen(), r = s.breite * R.w / 2 + 2;
+    markerNeu(R.x0 + x0 * R.w - r, R.y0 + y0 * R.h - r, R.x0 + x1 * R.w + r, R.y0 + y1 * R.h + r, R);
+  }
+  /* Lineal wie in Goodnotes: ein durchscheinendes Band (laenger als die Folie), Strichskala an beiden Kanten (mm, 5 mm,
+     cm), cm-Zahlen von der 0 in der Mitte aus, dort ein Kreis mit dem Winkel (ganzzahlig, 0-180 Grad, gegen den
+     Uhrzeigersinn, kein Einrasten). Knopf in der Leiste schaltet es je Folie an/aus.
+     Massstab: 1 cm = LINEAL_CM Einheiten der DICKEN; wie viele cm der Rahmen breit ist, sagt der Wirt (cmBreite:
+     Tafelbild 32, also 1600 Einheiten; myNotes die echte Seitenbreite). Eine Strecke misst auf iPad, Beamer und im PDF
+     gleich viel; beim Hineinzoomen waechst die Skala mit. Das Band bleibt auf
+     dem Bildschirm LINEAL_PX dick (wie in Goodnotes), darum ist alles Uebrige in Bildschirm-px / zoom().
+     Je Folie (Map am Folien-Element wie seiten): an/aus, Mitte (relativ zum Rahmen wie die Striche) und Winkel.
+     Stift aus: unsichtbar und ohne Wirkung. Nicht im TafelSpeicher (dessen Format teilt sich mit offline.js) und nicht
+     im PDF.
+     Finger (iPad): Beginnt der erste Finger auf dem Band, gehoert die Geste dem Lineal (touchstart/touchmove mit
+     preventDefault, im capture von document: der zweite Finger darf irgendwo landen). Ein Finger verschiebt, zwei
+     drehen um ihre Mitte (Winkel aus der Verbindungslinie, keine Skalierung). Blatt-Scrollen und Blaettern lassen
+     Gesten mit defaultPrevented in Ruhe. Finger daneben: alles wie bisher. Pencil und Maus verschieben es nie.
+     Zeichnen: Setzen Stift oder Textmarker auf dem Band oder hoechstens LINEAL_FANG daneben an, laeuft der Strich an
+     der naechsten Kante (aussen anliegend) und kann sie nicht mehr verlassen: eine gerade Linie mit zwei Punkten
+     (Radierer, Lasso, Ecken und Speichern wie bei jeder geraden Linie) ueber alle Projektionen des Stifts auf die Kante.
+     Projektionen summieren kein Rauschen. Radierer und Lasso arbeiten durch das Lineal hindurch.
+     Zustand (linie, geste) nicht am Strich: TafelSpeicher und Lasso kopieren Striche mit allen Feldern. */
+  const LINEAL_PX = 152,   /* doppelt so breit wie zuerst (76): mit dem Finger leichter zu fassen */
+    LINEAL_FANG = 25, LINEAL_CM = 50;
+  // Folien-Element -> {an, x, y, winkel (Grad), anker}. x, y: der Ankerpunkt (relativ wie die Striche): die Mitte der
+  // Kante, an der zuletzt gezeichnet wurde (anker -1 oben / +1 unten bezogen auf n), vorher die Mitte des Bands (0).
+  // Beim Zoomen wird das Band auf dem Bildschirm gleich dick, in der Folie also schmaler: Die Anker-Kante bleibt liegen,
+  // die Linie, die man an ihr gezogen hat, liegt weiter an. Frueher blieb die Mitte liegen und beide Kanten rueckten
+  // beim Hineinzoomen nach innen - das Lineal lag nicht mehr an der Linie (Bildschirmaufnahme vom iPad).
+  const lineale = new Map();
+  const lineal = () => lineale.get(folie());
+  let linie = null;                                        // Strich am Lineal: {s, o: Kante (relativ), u, t0, t1, kante, winkel}
+  let geste = null;                                        // Finger auf dem Lineal: {ids, basis}
+  const grad = w => Math.round(((w % 180) + 180) % 180) % 180;
+  function linealMitte(z) {                                // Mitte des Bands in px der Flaeche und halbe Dicke
+    const a = z.winkel * Math.PI / 180, n = [Math.sin(a), Math.cos(a)], h = LINEAL_PX / 2 / zoom(), k = z.anker || 0;
+    const R = rahmen();
+    return {cx: R.x0 + z.x * R.w - n[0] * k * h, cy: R.y0 + z.y * R.h - n[1] * k * h, n, h};
+  }
+  function mitteSetzen(z, cx, cy) {                        // Mitte in px der Flaeche -> Ankerpunkt (Anker-Kante bleibt)
+    const a = z.winkel * Math.PI / 180, n = [Math.sin(a), Math.cos(a)], h = LINEAL_PX / 2 / zoom(), k = z.anker || 0;
+    const R = rahmen();
+    z.x = (cx + n[0] * k * h - R.x0) / R.w; z.y = (cy + n[1] * k * h - R.y0) / R.h;
+  }
+  function linealLage() {                                  // sichtbares Lineal der Folie in px der Flaeche, sonst null
+    const z = lineal();
+    if (!an || !z || !z.an) return null;
+    const a = z.winkel * Math.PI / 180, m = linealMitte(z);
+    return {cx: m.cx, cy: m.cy, u: [Math.cos(a), -Math.sin(a)], n: m.n, h: m.h};
+  }
+  const quer = (g, x, y) => (x - g.cx) * g.n[0] + (y - g.cy) * g.n[1];
+  // Sichtbarer Ausschnitt in Client-Koordinaten (wie getBoundingClientRect). Nicht vv.offsetLeft - r.left: Auf dem
+  // iPad (Safari) passte das gezoomt nicht zusammen, die Linealflaeche lag um den Zoom-Versatz zu weit rechts unten und
+  // das Lineal war nur noch in einem Rechteck zu sehen (Bildschirmaufnahme). pageLeft (Dokument) + Lage des Dokuments im
+  // Client stimmt in beiden Modellen (Client relativ zum Layout- oder zum sichtbaren Viewport).
+  function ausschnitt() {
+    if (!vv) return {l: 0, t: 0, w: innerWidth, h: innerHeight};
+    const d = document.documentElement.getBoundingClientRect();
+    return {l: vv.pageLeft + d.left, t: vv.pageTop + d.top, w: vv.width, h: vv.height};
+  }
+  function linealSchalten() {
+    const z = lineal();
+    if (z) z.an = !z.an;
+    else {                                                 // zuerst waagrecht in der Mitte des sichtbaren Ausschnitts
+      const r = flaeche.getBoundingClientRect();
+      const a = ausschnitt(), mx = a.l + a.w / 2, my = a.t + a.h / 2;
+      const x = Math.min(W, Math.max(0, (mx - r.left) * W / (r.width || W))), y = Math.min(H, Math.max(0, (my - r.top) * H / (r.height || H)));
+      const R = rahmen();
+      lineale.set(folie(), {an: true, x: (x - R.x0) / R.w, y: (y - R.y0) / R.h, winkel: 0, anker: 0});
+    }
+    linealMalen();
+  }
+  // Die Linealflaeche deckt nur den sichtbaren Ausschnitt ab (beim Pinch-Zoom: visualViewport), dafuer in voller
+  // Aufloesung (devicePixelRatio x Zoom): Zahlen und Striche bleiben auch stark gezoomt scharf. Frueher deckte sie die
+  // ganze Folie ab; mit der Grenze von ~12 Mio. Pixeln hatte sie gezoomt nur ein Drittel der noetigen Aufloesung.
+  function linealMalen() {
+    const g = linealLage(), c = lctx;
+    if (!g) { if (linealFlaeche.width > 1) linealFlaeche.width = linealFlaeche.height = 1; return; }   // Speicher frei
+    const r = bereich.getBoundingClientRect();
+    // sichtbarer Teil der Folienflaeche in ihren px, mit 25 % Rand: beim Zoomen und Verschieben ist schon etwas da,
+    // bevor neu gezeichnet wird
+    const a = ausschnitt(), mx = a.w / 4, my = a.h / 4;
+    const x0 = Math.max(0, Math.floor(a.l - mx - r.left)), y0 = Math.max(0, Math.floor(a.t - my - r.top));
+    const x1 = Math.min(W, Math.ceil(a.l + a.w + mx - r.left)), y1 = Math.min(H, Math.ceil(a.t + a.h + my - r.top));
+    if (x1 - x0 < 1 || y1 - y0 < 1) { linealFlaeche.width = linealFlaeche.height = 1; return; }
+    const fw = x1 - x0, fh = y1 - y0, rr = Math.min((window.devicePixelRatio || 1) * zoom(), Math.sqrt(12e6 / (fw * fh)));
+    const bw = Math.round(fw * rr), bh = Math.round(fh * rr), st = linealFlaeche.style;
+    st.left = x0 + 'px'; st.top = y0 + 'px'; st.width = fw + 'px'; st.height = fh + 'px';
+    if (linealFlaeche.width !== bw || linealFlaeche.height !== bh) { linealFlaeche.width = bw; linealFlaeche.height = bh; }
+    c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, bw, bh);
+    const w = lineal().winkel, px = 1 / zoom(), h = g.h, cm = rahmen().cm, mm = cm / 10;
+    let d = ((w % 180) + 180) % 180;                       // gezeichnet zwischen -90 und 90 Grad: Zahlen nie kopfueber
+    if (d > 90) d -= 180;
+    const b = d * Math.PI / 180, ux = Math.cos(b), uy = -Math.sin(b), sx = bw / fw, sy = bh / fh;
+    c.setTransform(sx, 0, 0, sy, -x0 * sx, -y0 * sy); c.translate(g.cx, g.cy); c.rotate(-b);
+    // sichtbarer Teil des (unendlich langen) Bands: die Ecken des Ausschnitts auf seine Laengsrichtung projiziert
+    const t = [[x0, y0], [x1, y0], [x0, y1], [x1, y1]].map(([x, y]) => (x - g.cx) * ux + (y - g.cy) * uy);
+    const t0 = Math.min(...t) - 2, t1 = Math.max(...t) + 2;
+    c.fillStyle = 'rgba(226, 228, 233, .6)'; c.fillRect(t0, -h, t1 - t0, 2 * h);
+    c.lineWidth = Math.max(px, 1 / rr);                    // 1 Bildschirm-px, aber nie duenner als ein Pixel der Flaeche
+    c.strokeStyle = 'rgba(40, 44, 52, .45)';
+    c.beginPath(); c.moveTo(t0, -h + px / 2); c.lineTo(t1, -h + px / 2); c.moveTo(t0, h - px / 2); c.lineTo(t1, h - px / 2); c.stroke();
+    c.strokeStyle = '#3a3f47'; c.beginPath();
+    for (let i = Math.ceil(t0 / mm); i <= t1 / mm; i++) {  // mm kurz, 5 mm mittel, cm lang (mm nur, wenn sie nicht verschwimmen)
+      const l = i % 10 === 0 ? 20 : i % 5 === 0 ? 13 : mm / px >= 3 ? 8 : 0;
+      if (!l) continue;
+      c.moveTo(i * mm, -h); c.lineTo(i * mm, -h + l * px); c.moveTo(i * mm, h); c.lineTo(i * mm, h - l * px);
+    }
+    c.stroke();
+    c.fillStyle = '#2b3038'; c.font = `${13 * px}px system-ui, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
+    for (let k = Math.ceil(t0 / cm); k <= t1 / cm; k++) c.fillText(String(Math.abs(k)), k * cm, -h + 31 * px);
+    c.beginPath(); c.arc(0, 0, 19 * px, 0, 2 * Math.PI);  // Winkel im Kreis unter der 0
+    c.fillStyle = 'rgba(255, 255, 255, .92)'; c.fill(); c.stroke();
+    c.fillStyle = '#1b1f24'; c.font = `600 ${13 * px}px system-ui, sans-serif`; c.fillText(grad(w) + '°', 0, .5 * px);
+  }
+  // Zeichnen am Lineal: Kante (relativ, schon um die halbe Strichbreite nach aussen versetzt) und Projektionen darauf
+  // (l.w, l.h: Rahmengroesse beim Ansetzen; u ist eine Richtung in px)
+  const projektion = (l, p) => (p[0] - l.o[0]) * l.w * l.u[0] + (p[1] - l.o[1]) * l.h * l.u[1];
+  const punktAuf = (l, t) => [l.o[0] + l.u[0] * t / l.w, l.o[1] + l.u[1] * t / l.h];
+  function amLineal(g, s, p) {                             // setzt s im Fangbereich an? -> Zustand fuer linie, sonst null
+    const R = rahmen(), q = quer(g, R.x0 + p[0] * R.w, R.y0 + p[1] * R.h);
+    if (Math.abs(q) > g.h + LINEAL_FANG / zoom()) return null;
+    const k = q < 0 ? -1 : 1, d = k * (g.h + s.breite * R.w / 2);
+    const z = lineal();
+    if (z.anker !== k) { z.anker = k; mitteSetzen(z, g.cx, g.cy); }   // diese Kante bleibt beim Zoomen liegen
+    const l = {s, o: [(g.cx + g.n[0] * d - R.x0) / R.w, (g.cy + g.n[1] * d - R.y0) / R.h], w: R.w, h: R.h, u: g.u, kante: k,
+      winkel: grad(lineal().winkel)};
+    l.t0 = l.t1 = projektion(l, p);
+    s.pkte = [punktAuf(l, l.t0)];
+    return l;
+  }
+  // Finger verschieben und drehen das Lineal (siehe oben)
+  const fingerPx = t => { const r = flaeche.getBoundingClientRect();
+    return [(t.clientX - r.left) * W / (r.width || W), (t.clientY - r.top) * H / (r.height || H)]; };
+  const fingerVon = (e, id) => [...e.touches].find(t => t.identifier === id);
+  function gesteBasis(e) {                                 // Lage beim Aufsetzen/Abheben eines Fingers: neu bezogen
+    const z = lineal(), m = linealMitte(z);
+    geste.basis = {p: geste.ids.map(id => fingerPx(fingerVon(e, id))), cx: m.cx, cy: m.cy, winkel: z.winkel};
+  }
+  document.addEventListener('touchstart', e => {
+    const neu = [...e.changedTouches].filter(t => t.touchType !== 'stylus');
+    if (geste) {
+      if (e.cancelable) e.preventDefault();
+      if (geste.ids.length < 2 && neu.length) { geste.ids.push(neu[0].identifier); gesteBasis(e); }   // zweiter Finger: drehen
+      return;
+    }
+    const g = linealLage();
+    if (!g || !neu.length || e.target !== flaeche || [...e.touches].filter(t => t.touchType !== 'stylus').length !== 1) return;
+    const [x, y] = fingerPx(neu[0]);
+    if (Math.abs(quer(g, x, y)) > g.h) return;
+    if (e.cancelable) e.preventDefault();
+    geste = {ids: [neu[0].identifier]};
+    gesteBasis(e);
+  }, {capture: true, passive: false});
+  document.addEventListener('touchmove', e => {
+    if (!geste) return;
+    if (e.cancelable) e.preventDefault();
+    const z = lineal(), t = geste.ids.map(id => fingerVon(e, id));
+    if (!z || !linealLage()) { geste = null; return; }
+    if (t.some(f => !f)) return;
+    const q = t.map(fingerPx), b = geste.basis;
+    let cx = b.cx + q[0][0] - b.p[0][0], cy = b.cy + q[0][1] - b.p[0][1], w = b.winkel;
+    if (q.length === 2) {                                  // um die Mitte der Finger drehen und mit ihr verschieben
+      const m0 = [(b.p[0][0] + b.p[1][0]) / 2, (b.p[0][1] + b.p[1][1]) / 2], m = [(q[0][0] + q[1][0]) / 2, (q[0][1] + q[1][1]) / 2];
+      const dw = Math.atan2(q[1][1] - q[0][1], q[1][0] - q[0][0]) - Math.atan2(b.p[1][1] - b.p[0][1], b.p[1][0] - b.p[0][0]);
+      const rx = b.cx - m0[0], ry = b.cy - m0[1], co = Math.cos(dw), si = Math.sin(dw);
+      cx = m[0] + rx * co - ry * si; cy = m[1] + rx * si + ry * co;
+      w = b.winkel - dw * 180 / Math.PI;                   // Bildschirm: y nach unten, Winkel gegen den Uhrzeigersinn
+    }
+    z.winkel = ((w % 360) + 360) % 360;
+    mitteSetzen(z, Math.min(W, Math.max(0, cx)), Math.min(H, Math.max(0, cy)));
+    linealMalen();
+  }, {capture: true, passive: false});
+  const gesteEnde = e => {
+    if (!geste) return;
+    const weg = new Set([...e.changedTouches].map(t => t.identifier));
+    geste.ids = geste.ids.filter(id => !weg.has(id));
+    if (!geste.ids.length || e.type === 'touchcancel' || !lineal()) { geste = null; return; }
+    gesteBasis(e);                                         // von zwei auf einen Finger: weiter verschieben
+  };
+  document.addEventListener('touchend', gesteEnde, true);
+  document.addEventListener('touchcancel', gesteEnde, true);
+  // Maus (Rechner/Beamer): Alt + Mausrad dreht das Lineal um seine Mitte (eine Raste = 5 Grad, Trackpad feiner; Rad
+  // nach unten = im Uhrzeigersinn). Vor dem Mausrad des Blatts (das sonst scrollt): Ereignis endet hier.
+  flaeche.addEventListener('wheel', e => {
+    if (!e.altKey || e.ctrlKey || !linealLage()) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    const d = e.deltaY || e.deltaX, px = e.deltaMode === 1 ? d * 40 : e.deltaMode === 2 ? d * 800 : d;
+    const z = lineal(), m = linealMitte(z);
+    const w = Math.sign(px) * Math.min(5, Math.abs(px) / 10);   // Raste: je Browser 60-120 px -> immer 5 Grad
+    z.winkel = (((z.winkel - w) % 360) + 360) % 360;
+    mitteSetzen(z, m.cx, m.cy);
+    linealMalen();
+  }, {passive: false});
+
+  // Wie in Goodnotes: Nur Apple Pencil (pointerType "pen") und Maus schreiben, markieren und radieren. Finger schreiben
+  // nie, sie navigieren: ein oder zwei Finger verschieben, zwei Finger zoomen (touch-action: pan-x pan-y pinch-zoom).
+  const schreibt = e => e.pointerType !== 'touch';
+  let stiftUnten = false;                                  // Pencil liegt auf (fuer Browser ohne Touch.touchType)
+  let tipp = null;                                         // Finger liegt auf, solange eine Auswahl steht (Tipp = abwaehlen)
+  flaeche.addEventListener('pointerdown', e => {
+    if (!schreibt(e)) {                                    // Finger: Browser verschiebt/zoomt
+      tipp = an && lasso && lasso.auswahl && !tipp ? {id: e.pointerId, x: e.clientX, y: e.clientY} : null;   // 2. Finger: kein Tipp
+      return;
+    }
+    if (!an || e.button > 0) return;
+    e.preventDefault();
+    if (e.pointerType === 'pen') stiftUnten = true;
+    flaeche.setPointerCapture(e.pointerId);
+    if (werkzeug === 'lasso') {
+      const p = pos(e);
+      if (getroffen(p)) { anfassen(p); return; }           // in der Auswahl: verschieben
+      // sonst: alte Auswahl weg, neues Lasso; ein Tipp ohne Auswahl (und ohne gerade geschlossenes "Einfügen") zeigt "Einfügen"
+      strich = {lasso: true, einfuegen: !(lasso && lasso.auswahl) && einfuegenWeg !== e};
+      lasso = {pfad: [p], auswahl: null, laenge: 0};
+      flaeche.classList.remove('verschiebbar');
+      malen('stift'); return;
+    }
+    if (werkzeug === 'radierer') {          // ein Wischen = ein Schritt fuers Rueckgaengigmachen (siehe absetzen)
+      strich = {radierer: true, vorher: striche().slice()};
+      zeiger = pos(e); radieren(e); malen(); return;
+    }
+    pruefung = '';
+    const p0 = pos(e), u = einheiten();
+    strich = werkzeug === 'marker' ? {farbe, marker: true, breite: DICKEN.marker[dicke.marker] / u, pkte: [p0]}
+      : {farbe, breite: DICKEN.stift[dicke.stift] / u, pkte: [p0]};
+    const g = linealLage();
+    linie = g && amLineal(g, strich, p0);                  // im Fangbereich: der Strich laeuft an der Kante
+    merken(striche().slice());
+    striche().push(strich);
+    weiter(strich, 0);
+  });
+  flaeche.addEventListener('pointermove', e => {
+    if (!schreibt(e)) return;
+    if (an && werkzeug === 'radierer') { zeiger = pos(e); if (!strich) { malen('stift'); return; } }
+    if (an && werkzeug === 'lasso' && !strich && lasso && lasso.auswahl && e.pointerType === 'mouse')
+      flaeche.classList.toggle('verschiebbar', getroffen(pos(e)));   // Maus: Zeiger zeigt, wo man anfassen kann
+    if (!strich) return;
+    const liste = e.getCoalescedEvents ? e.getCoalescedEvents() : [], R = rahmen();
+    if (strich.verschieben) { verschieben(pos(e, R)); return; }
+    if (strich.lasso) {
+      const ab = lasso.pfad.length - 1;
+      (liste.length ? liste : [e]).forEach(c => lasso.pfad.push(pos(c, R)));
+      lassoWeiter(ab); return;
+    }
+    if (strich.radierer) { (liste.length ? liste : [e]).forEach(c => radieren(c, R)); malen(); return; }
+    if (linie && linie.s === strich) {       // am Lineal: alle Projektionen auf die Kante, die Linie reicht ueber alle
+      (liste.length ? liste : [e]).forEach(c => {
+        const t = projektion(linie, pos(c, R));
+        linie.t0 = Math.min(linie.t0, t); linie.t1 = Math.max(linie.t1, t);
+      });
+      if (linie.t1 - linie.t0 >= .5) linieSetzen(strich, [punktAuf(linie, linie.t0), punktAuf(linie, linie.t1)]);
+      return;
+    }
+    if (gerade === strich) {                 // gerade Linie: Stift zieht das Ende (erst, wenn er sich wirklich bewegt)
+      const p = pos(e, R);
+      if (geradeAb && Math.hypot((p[0] - geradeAb[0]) * R.w, (p[1] - geradeAb[1]) * R.h) <= RUHE_PX) return;
+      geradeAb = null; linieZiehen(strich, p, RASTER_PX_ZIEHEN); return;
+    }
+    const ab = strich.pkte.length - 1;
+    (liste.length ? liste : [e]).forEach(c => strich.pkte.push(pos(c, R)));
+    weiter(strich, ab);
+    ruhen(strich);
+  });
+  const absetzen = e => {
+    if (!schreibt(e)) {                    // Finger-Tipp (kaum bewegt, nicht vom Browser uebernommen) ausserhalb: abwaehlen
+      if (tipp && tipp.id === e.pointerId && e.type === 'pointerup' && !geste &&
+          Math.hypot(e.clientX - tipp.x, e.clientY - tipp.y) < 12 && !getroffen(pos(e))) abwaehlen();
+      if (tipp && tipp.id === e.pointerId) tipp = null;
+      return;
+    }
+    if (e.pointerType === 'pen') stiftUnten = false;
+    if (strich && strich.lasso) {            // setzt man vor dem Startpunkt ab, schliesst sich das Lasso von selbst
+      const p = lasso.pfad, R = rahmen(), getippt = p.every(([x, y]) => Math.hypot((x - p[0][0]) * R.w, (y - p[0][1]) * R.h) < 8);
+      auswaehlen();
+      if (getippt && strich.einfuegen && ablage) einfuegenZeigen(p[0]);
+    }
+    else if (strich && strich.verschieben) { if (strich.dx || strich.dy) merken(strich.vorher); }
+    else if (strich && strich.radierer) { if (strich.vorher.length !== striche().length) merken(strich.vorher); }
+    else if (strich && linie && linie.s === strich) {   // am Lineal: steht schon (kein Begradigen, kein Endstueck)
+      if (diagnose) diagnose.textContent = `${e.type} (${e.pointerType}), Lineal: Kante ${linie.kante < 0 ? 'oben' : 'unten'}, ` +
+        `${linie.winkel}°, ${Math.round(linie.t1 - linie.t0)} px lang`;
+    }
+    else if (strich) {
+      const still = ruhe ? performance.now() - ruhe.seit : 0;
+      // iOS bricht einen ruhenden Pencil ab (siehe oben): so gut wie abgewartet
+      if (e.type === 'pointercancel' && gerade !== strich && still >= RUHE_MIN_MS) begradigen(strich);
+      if (gerade !== strich) weiter(strich, strich.pkte.length - 1, true);   // Endstueck bis zum Endpunkt
+      if (diagnose) diagnose.textContent = `${e.type} (${e.pointerType}) nach ${still.toFixed(0)} ms Ruhe, ` +
+        `${strich.pkte.length} Punkte\n${pruefung || 'nicht geprueft (Ruhe zu kurz)'}` + (gerade === strich ? `\nEnde: ${rast}` : '');
+    }
+    if (strich && !strich.lasso) geaendert();
+    const verschoben = strich && strich.verschieben;
+    strich = null; gerade = null; linie = null; ruhig();
+    if (verschoben) leisteSetzen();          // nach dem Verschieben wieder da
+    if (e.pointerType !== 'mouse' && zeiger) { zeiger = null; malen('stift'); } };
+  flaeche.addEventListener('pointerup', absetzen);
+  flaeche.addEventListener('pointerleave', e => { if (schreibt(e) && !strich) { zeiger = null; malen('stift'); } });
+  flaeche.addEventListener('pointercancel', absetzen);
+  flaeche.addEventListener('contextmenu', e => { if (an) e.preventDefault(); });
+  ['selectstart', 'dragstart'].forEach(t => flaeche.addEventListener(t, e => { if (an) e.preventDefault(); }));
+  // Der Pencil loest nie eine Geste aus (Safari meldet ihn als Touch mit touchType "stylus"); Finger schon.
+  const mitStift = e => stiftUnten || [...e.changedTouches].some(t => t.touchType === 'stylus');
+  flaeche.addEventListener('touchstart', e => { if (an && e.cancelable && mitStift(e)) e.preventDefault(); }, {passive: false});
+  flaeche.addEventListener('touchmove', e => { if (an && e.cancelable && mitStift(e)) e.preventDefault(); }, {passive: false});
+
+  // Hineingezoomt (Pinch-Zoom): Die Werkzeuge (Stift samt Leiste, Laser, Vollbild) schweben oben rechts im sichtbaren
+  // Ausschnitt und behalten ihre normale Groesse, damit man Stift, Farbe, Radierer und Laser auch beim Zoomen erreicht.
+  const gruppe = knopf.closest('.folien-werkzeuge');
+  let aufloesungTimer = null, letzterZoom = 1;
+  function schweben() {
+    const z = zoom(), gross = z > 1.05;
+    gruppe.classList.toggle('schwebt', gross);
+    if (!gross) { gruppe.style.left = gruppe.style.top = gruppe.style.transform = ''; }
+    else {
+      const k = 1 / z;
+      gruppe.style.transform = `scale(${k})`;
+      gruppe.style.left = (vv.offsetLeft + vv.width - gruppe.offsetWidth * k - 10 * k) + 'px';
+      gruppe.style.top = (vv.offsetTop + 10 * k) + 'px';
+    }
+    linealMalen();                           // das Band bleibt auf dem Bildschirm gleich dick
+    leisteSetzen();                          // Auswahl-Leiste ebenso
+    if (Math.abs(z - letzterZoom) > .2 || (z === 1) !== (letzterZoom === 1)) {   // schaerfer zeichnen, wenn fertig gezoomt
+      clearTimeout(aufloesungTimer);
+      aufloesungTimer = setTimeout(() => { letzterZoom = zoom(); groesse(); }, 200);
+    }
+  }
+  if (vv) { vv.addEventListener('resize', schweben); vv.addEventListener('scroll', schweben); }
+  window.TafelStift.zoom = zoom;
+
+  knopf.addEventListener('click', () => schalten(!an));
+  document.addEventListener('keydown', e => {
+    if (an && (e.ctrlKey || e.metaKey) && !e.altKey && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) {
+      const k = e.key.toLowerCase();       // Strg/Cmd+Z, Strg/Cmd+Umschalt+Z, Strg+Y
+      if (k === 'z' || k === 'y') { e.preventDefault(); (k === 'y' || e.shiftKey ? wiederholen : rueckgaengig)(); return; }
+      if (k === 'x' && lasso && lasso.auswahl) { e.preventDefault(); ausschneiden(); return; }
+      if (k === 'v' && ablage) { e.preventDefault(); einfuegen(); return; }
+    }
+    if (e.ctrlKey || e.altKey || e.metaKey || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+    if (e.key === 's' || e.key === 'S') schalten(!an);
+    else if ((e.key === 'm' || e.key === 'M') && an) waehlen('marker');
+    else if ((e.key === 'Delete' || e.key === 'Backspace') && an && lasso && lasso.auswahl) { e.preventDefault(); auswahlLoeschen(); }
+    else if (e.key === 'Escape' && an) {     // erst das Farbfeld zu, dann die Auswahl weg, dann der Stift aus
+      if (feldOffen) feldZu(); else if (einfuegenBei) einfuegenZu(); else if (lasso) abwaehlen(); else schalten(false);
+    }
+  });
+  document.addEventListener('tafel-folie', () => { strich = null; lasso = null; linie = null; geste = null; einfuegenZu(); malen(); verlaufKnoepfe(); markieren(); });
+  new ResizeObserver(groesse).observe(bereich);
+  markieren();
+  verlaufKnoepfe();
+  groesse();
+}());

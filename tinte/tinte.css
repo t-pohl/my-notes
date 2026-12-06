@@ -1,0 +1,182 @@
+/* ===== tinte: Kopfzeile, Stift, Laser, Export-Dialog (gemeinsam fuer Tafelbilder und myNotes, siehe tinte/README.md).
+   Groessen in rem/vw wie im Tafelbild; der Wirt setzt nur --cm (TafelStift) und gestaltet seine Seiten selbst. ===== */
+
+/* --- Kopfzeile: Reiter links (scrollen bei vielen Folien), Werkzeuge immer oben rechts.
+   Feste Hoehe: Die Folie darunter springt nie, egal was in der Kopfzeile ein- oder ausgeblendet wird (Stift-Leiste
+   statt Reitern, der Home-Knopf der Web-App aus websiten/gemeinsam/offline.js, eine Scrollleiste). Alles darin muss
+   in 2.4rem passen (Hoehe minus padding-top); die Werkzeuge sind genau so hoch. Die Reiter scrollen ohne sichtbare
+   Scrollleiste (sie wuerde Hoehe kosten): Wischen/Mausrad, und der aktive Reiter wird ins Bild geholt (Wirt). */
+.folien-kopf { flex: none; display: flex; align-items: stretch; background: #0f3d4a; padding: .4rem .6rem 0; gap: .5rem;
+  box-sizing: border-box; height: 2.8rem; }
+.folien-reiter { flex: 1 1 auto; min-width: 0; display: flex; gap: .25rem; overflow-x: auto; overflow-y: hidden;
+  scrollbar-width: none; }
+.folien-reiter::-webkit-scrollbar { display: none; }
+/* Titel immer ganz ausgeschrieben (nie "..."): Reiter schrumpfen nicht, zu viele scrollen in der Leiste */
+.folien-reiter button[role=tab] { flex: none; min-width: 3.2em; border: 0; cursor: pointer; font: inherit; font-weight: 600;
+  font-size: clamp(.8rem, 1.1vw, 1.05rem); padding: .55em 1.1em; border-radius: 8px 8px 0 0; background: rgba(255,255,255,.12);
+  color: #d7e6ea; white-space: nowrap; }
+/* Pfeile vor und nach den Reitern (Wirt, Tafelbild: folien.js), nur wenn nicht alle Reiter Platz haben (Kopfzeile .reiter-ueberlauf).
+   Dann ist ihr Platz immer reserviert; ein Pfeil ist nur sichtbar, solange auf seiner Seite Reiter verdeckt sind
+   (sonst .aus: unsichtbar, der Platz bleibt - so springen die Reiter beim Erscheinen nicht). */
+.folien-pfeil { display: none; flex: none; align-self: center; margin-bottom: .4rem; border: 0; background: transparent;
+  color: #d7e6ea; cursor: pointer; padding: .3rem .35rem; border-radius: 8px; line-height: 0; touch-action: manipulation; }
+.folien-kopf.reiter-ueberlauf .folien-pfeil { display: inline-flex; }
+.folien-pfeil:hover { color: #fff; background: rgba(255,255,255,.12); }
+.folien-pfeil.aus { visibility: hidden; pointer-events: none; }
+.folien-kopf.stift-an .folien-pfeil { display: none; }
+.folien-reiter button[role=tab]:hover { background: rgba(255,255,255,.22); color: #fff; }
+.folien-reiter button[role=tab][aria-selected=true] { background: #f7f8fa; color: #0f3d4a; }
+.folien-kopf button:focus-visible { outline: 3px solid #4fe0dc; outline-offset: -3px; }
+.folien-werkzeuge { flex: none; display: flex; align-items: center; gap: .2rem; padding-bottom: .4rem; }
+.folien-werkzeuge button { border: 0; background: transparent; color: #d7e6ea; cursor: pointer; font-size: 1.4rem;
+  line-height: 1; padding: .3rem .55rem; border-radius: 8px; display: inline-flex; align-items: center; }
+.folien-werkzeuge button:hover { color: #fff; background: rgba(255,255,255,.12); }
+.folien-werkzeuge button[hidden] { display: none; }
+
+/* --- Laserpointer: Flaeche ueber allem faengt Klicks ab, nur der Laser-Knopf liegt darueber --- */
+.folien-werkzeuge .folien-laser[aria-pressed=true] { background: #ef4444; color: #fff; position: relative; z-index: 3001;
+  box-shadow: 0 0 0 2px #fecaca; }
+.laser-flaeche { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 3000; cursor: none;
+  touch-action: pan-x pan-y pinch-zoom; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.laser-flaeche[hidden] { display: none; }
+/* Laser an: auch der Stift-Knopf liegt ueber der Laser-Flaeche -> direkt zum Stift umschalten */
+body.laser-an .stift-gruppe { z-index: 3001; }
+/* ... und der Plus-Knopf (neue tmp-Folie): er schaltet vom Laser direkt zum Stift */
+body.laser-an .folien-werkzeuge .folien-neu { position: relative; z-index: 3001; }
+
+/* --- Stift: erster Knopf oben rechts (vor Laser und Vollbild); an = die Leiste mit Farben, Dicken und Werkzeugen
+       klappt in der Kopfzeile nach links auf und nimmt den Platz der Reiter ein. Die Reiter bleiben unsichtbar im
+       Layout (Breite 0), damit die Kopfzeile ihre Hoehe behaelt und die Schrift auf der Folie nicht verrutscht. --- */
+.stift-gruppe { position: relative; display: flex; align-items: center; align-self: center; min-width: 0; }
+.folien-kopf.stift-an .folien-reiter { visibility: hidden; flex: 0 0 0; overflow: hidden; }
+.folien-kopf.stift-an .folien-werkzeuge { flex: 1 1 auto; min-width: 0; justify-content: flex-end; }
+.folien-werkzeuge .folien-stift { position: relative; }
+.folien-werkzeuge .folien-stift::after { content: ""; position: absolute; right: .3rem; bottom: .3rem; width: .5rem; height: .5rem;
+  border-radius: 50%; background: var(--farbe, #1b1f24); box-shadow: 0 0 0 1.5px #0f3d4a, 0 0 0 2.5px #d7e6ea; }
+.stift-gruppe.offen .folien-stift { background: #f7f8fa; color: #0f3d4a; border-radius: 0 8px 8px 0; }
+.stift-gruppe.offen .folien-stift:hover { background: #f7f8fa; color: #0f3d4a; }
+.stift-palette { display: flex; flex-direction: row; align-items: center; align-self: stretch; gap: .3rem; min-width: 0;
+  padding: 0 .4rem 0 .6rem; background: #f7f8fa; border-radius: 8px 0 0 8px; }
+.stift-palette[hidden] { display: none; }
+/* iPad hoch (820 px): mit allen Knoepfen passt die Leiste nur mit engeren Abstaenden in die Kopfzeile */
+@media (max-width: 900px) { .stift-palette { gap: .12rem; padding: 0 .25rem 0 .4rem; } }
+.stift-palette hr { align-self: center; width: 0; height: 1.3rem; border: 0; border-left: 1px solid #c9d4d8; margin: 0 .15rem; }
+.folien-werkzeuge .stift-farbe { flex: none; width: 1.35rem; height: 1.35rem; padding: 0; border-radius: 50%; background: var(--farbe);
+  box-shadow: inset 0 0 0 1px rgba(0,0,0,.25); }
+.folien-werkzeuge .stift-farbe:hover { background: var(--farbe); transform: scale(1.12); }
+.folien-werkzeuge .stift-farbe[aria-pressed=true] { box-shadow: inset 0 0 0 1px rgba(0,0,0,.25), 0 0 0 3px #f7f8fa, 0 0 0 5px #0f3d4a; }
+.folien-werkzeuge .stift-werkzeug { flex: none; color: #0f3d4a; padding: .2rem; }
+.folien-werkzeuge .stift-werkzeug:hover { color: #0f3d4a; background: #e3ebee; }
+.folien-werkzeuge .stift-werkzeug[aria-pressed=true] { background: #0f3d4a; color: #fff; }
+.folien-werkzeuge .stift-werkzeug:disabled { opacity: .3; cursor: default; background: none; }
+.stift-flaeche { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 50; pointer-events: none; }
+/* Textmarker: unter der Schrift, multipliziert mit der Folie -> durchscheinend, Text bleibt dunkel, Farben mischen sich */
+.marker-flaeche { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 49; pointer-events: none; mix-blend-mode: multiply; }
+/* Lineal: ueber dem Textmarker, unter der Schrift (steht im DOM vor .stift-flaeche); Ereignisse kommen ueber die Stiftflaeche */
+.lineal-flaeche { position: absolute; left: 0; top: 0; z-index: 50; pointer-events: none; }   /* Lage und Groesse: stift.js (sichtbarer Ausschnitt) */
+.stift-flaeche.aktiv { pointer-events: auto; cursor: crosshair; touch-action: pan-x pan-y pinch-zoom; -webkit-user-select: none; user-select: none;
+  -webkit-touch-callout: none; }
+/* Hineingezoomt: Werkzeuge (Stift samt Leiste, Laser, Vollbild) schweben im sichtbaren Ausschnitt (Position/Massstab
+   setzt stift.js), auch ueber der Laser-Flaeche */
+.folien-werkzeuge.schwebt { position: fixed; z-index: 3002; transform-origin: 0 0; background: #0f3d4a; border-radius: 10px;
+  padding: .3rem; box-shadow: 0 6px 18px rgba(15, 61, 74, .35); }
+.stift-flaeche.aktiv.radiert { cursor: cell; }
+.stift-flaeche.aktiv.lasso.verschiebbar { cursor: move; }
+.folien-werkzeuge .stift-dicke { flex: none; width: 1.8rem; height: 1.6rem; padding: 0; justify-content: center; border-radius: 6px; }
+.folien-werkzeuge .stift-dicke:hover { background: #e3ebee; }
+.stift-dicke span { width: var(--d); height: var(--d); border-radius: 50%; background: var(--farbe, #1b1f24);
+  box-shadow: 0 0 0 1px rgba(0,0,0,.3); }
+.stift-dicke.radierer span { border: 1.5px dashed #0f3d4a; box-shadow: none; box-sizing: border-box; }
+.stift-dicke.marker span { border-radius: 3px; height: calc(var(--d) + 2px); width: calc(var(--d) * .7 + 3px); }
+.folien-werkzeuge .stift-farbe:disabled { opacity: .25; cursor: default; transform: none; }
+.folien-werkzeuge .stift-dicke[aria-pressed=true] { background: #d3e0e5; box-shadow: inset 0 0 0 2px #0f3d4a; }
+.folien-werkzeuge .stift-dicke:disabled { opacity: .3; cursor: default; background: none; }
+/* Auswahl-Leiste unter einer Lasso-Auswahl (Lage und Massstab setzt stift.js): Farbknopf zeigt die Farbe der Auswahl
+   oder einen Farbkreis (mehrere Farben), klappt "Farbe ändern" auf; der Dickeknopf "Strichdicke ändern" (Punkte in der
+   Farbe der Auswahl); dahinter Ausschneiden, Duplizieren und der
+   Muelleimer (rot wie in Goodnotes). "Einfügen" erscheint nach einem Tipp mit dem Lasso, wenn etwas ausgeschnitten ist. */
+.auswahl-leiste, .auswahl-feld { position: absolute; z-index: 60; transform-origin: 0 0; background: #fff;
+  box-shadow: 0 0 0 1px rgba(15, 61, 74, .12), 0 6px 18px rgba(15, 61, 74, .22); touch-action: manipulation;
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.auswahl-leiste { display: flex; align-items: center; gap: .3rem; padding: .3rem .45rem; border-radius: 999px; }
+.auswahl-leiste[hidden], .auswahl-feld[hidden] { display: none; }
+.auswahl-leiste button { flex: none; display: flex; align-items: center; justify-content: center; width: 2.4rem; height: 2.4rem;
+  padding: 0; border: 0; border-radius: 50%; background: transparent; color: #0f3d4a; cursor: pointer; }
+.auswahl-leiste button:hover { background: #e3ebee; }
+.auswahl-leiste .auswahl-farbe { width: 2rem; height: 2rem; margin: .2rem; background: var(--farbe, #1b1f24); color: #fff;
+  box-shadow: inset 0 0 0 1px rgba(0,0,0,.25); }
+.auswahl-leiste .auswahl-farbe:hover { background: var(--farbe, #1b1f24); transform: scale(1.08); }
+.auswahl-leiste .auswahl-farbe.hell { color: #1b1f24; }
+.auswahl-leiste .auswahl-farbe.bunt, .auswahl-leiste .auswahl-farbe.bunt:hover { color: #fff;
+  background: radial-gradient(circle, rgba(255,255,255,.95) 0 22%, rgba(255,255,255,0) 62%),
+    conic-gradient(#ef4444, #f97316, #facc15, #22c55e, #06b6d4, #3b82f6, #a855f7, #ec4899, #ef4444); }
+.auswahl-leiste .auswahl-farbe.bunt svg { color: #1b1f24; }
+.auswahl-leiste .auswahl-farbe[aria-expanded=true] { box-shadow: inset 0 0 0 1px rgba(0,0,0,.25), 0 0 0 2px #fff, 0 0 0 4px #0f3d4a; }
+.auswahl-leiste svg { width: 1.3rem; height: 1.3rem; }
+.auswahl-leiste .auswahl-dicke[aria-expanded=true] { background: #d3e0e5; }
+.auswahl-leiste .auswahl-loeschen { color: #dc2626; }
+.auswahl-leiste .auswahl-loeschen:hover { background: #fde8e8; }
+.auswahl-leiste .auswahl-loeschen svg { width: 1.45rem; height: 1.45rem; }
+.auswahl-einfuegen { position: absolute; z-index: 60; transform-origin: 0 0; padding: .55rem 1rem; border: 0;
+  border-radius: 10px; background: #1b1f24; color: #fff; font: 600 .95rem/1.2 system-ui, sans-serif; cursor: pointer;
+  box-shadow: 0 6px 18px rgba(15, 61, 74, .3); touch-action: manipulation; -webkit-user-select: none; user-select: none; }
+.auswahl-einfuegen:hover { background: #0f3d4a; }
+.auswahl-einfuegen[hidden] { display: none; }
+.auswahl-trenner { align-self: stretch; width: 0; margin: .35rem .1rem; border-left: 1px solid #d5dee2; }
+.auswahl-feld { padding: .55rem .7rem .7rem; border-radius: 14px; color: #0f3d4a; }
+.auswahl-titel { font: 600 .95rem/1.2 system-ui, sans-serif; text-align: center; margin-bottom: .55rem; }
+.auswahl-raster { display: flex; gap: .55rem; }
+.auswahl-raster button { flex: none; display: flex; align-items: center; justify-content: center; width: 2.2rem; height: 2.2rem;
+  padding: 0; border: 0; border-radius: 50%; background: var(--farbe); color: #fff; cursor: pointer;
+  box-shadow: inset 0 0 0 1px rgba(0,0,0,.25); }
+.auswahl-raster button:hover { transform: scale(1.1); }
+.auswahl-raster button.hell { color: #1b1f24; }
+.auswahl-raster button svg { width: 1.3rem; height: 1.3rem; visibility: hidden; }
+.auswahl-raster button[aria-pressed=true] svg { visibility: visible; }
+.auswahl-raster button:disabled { opacity: .25; cursor: default; transform: none; }
+.auswahl-dicken .auswahl-raster button { background: #f1f5f7; box-shadow: none; }
+.auswahl-dicken .auswahl-raster button:hover { transform: none; background: #e3ebee; }
+.auswahl-dicken .auswahl-raster button[aria-pressed=true] { background: #d3e0e5; box-shadow: inset 0 0 0 2px #0f3d4a; }
+.auswahl-dicken .auswahl-raster span { width: var(--d); height: var(--d); border-radius: 50%; background: var(--farbe, #1b1f24); }
+
+/* --- PDF-Export (dialog.js, TafelDialog): Knopf rechts neben Plus, Dialog darunter, Schleier ueber den Seiten waehrend
+       des Aufnehmens (die Seiten wechseln darunter); im Dialog die Zeile der Handschrift-Erkennung (schrift.js) --- */
+body.laser-an .folien-werkzeuge .folien-export { position: relative; z-index: 3001; }
+.folien-werkzeuge .folien-export[aria-expanded=true] { background: rgba(255,255,255,.18); color: #fff; }
+.export-dialog { position: fixed; top: 3.1rem; right: .6rem; z-index: 3100; width: min(21rem, calc(100vw - 1.2rem));
+  display: flex; flex-direction: column; gap: .5rem; padding: .7rem .8rem .8rem; background: #fff; color: #1f2937;
+  border-radius: 12px; box-shadow: 0 10px 30px rgba(15, 23, 42, .3); font: 1rem/1.3 'Segoe UI', system-ui, sans-serif; }
+.export-dialog[hidden] { display: none; }
+.export-dialog[style*=scale] { transform-origin: 0 0; }   /* hineingezoomt, siehe lage() in dialog.js */
+.export-kopf { display: flex; align-items: center; justify-content: space-between; color: #0f3d4a; }
+.export-dialog button { border: 0; cursor: pointer; font: inherit; border-radius: 9px; }
+.export-zu { background: transparent; color: #64748b; padding: .2rem .45rem; }
+.export-zu:hover { background: #eef2f5; }
+.export-start, .export-weiter { background: #e6eef2; color: #0f3d4a; font-weight: 600; padding: .65rem .8rem; text-align: left;
+  display: flex; justify-content: space-between; gap: .6rem; }
+.export-start small { font-weight: 400; color: #5b7280; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.export-start:hover, .export-weiter:hover { background: #d3e2ea; }
+.export-start:disabled { opacity: .5; cursor: default; }
+.export-weiter { background: #0f3d4a; color: #fff; justify-content: center; }
+.export-weiter:hover { background: #135e66; }
+.export-dialog button:focus-visible { outline: 3px solid #4fe0dc; outline-offset: 1px; }
+.export-datei { margin: 0; color: #475569; font-size: .9rem; overflow-wrap: anywhere; }
+.export-fehler { margin: 0; color: #b91c1c; font-size: .9rem; }
+.export-schrift { border-top: 1px solid #e2e8f0; padding-top: .45rem; font-size: .85rem; color: #475569; }
+.export-schrift .schrift-einrichten { background: transparent; color: #0f5f6a; padding: .2rem 0; font-size: .85rem; text-decoration: underline; }
+.schrift-zeile { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem; }
+.schrift-zeile .schrift-einrichten { margin-left: auto; }
+.schrift-zustand[data-zustand=ok] { color: #15803d; }
+.schrift-zustand[data-zustand=aus], .schrift-zustand[data-zustand=falsch] { color: #b45309; }
+.schrift-hilfe { margin: 0; font-size: .9rem; color: #475569; }
+/* 16px: kleiner zoomt Safari (iOS) beim Antippen des Feldes hinein */
+.schrift-code { font: 16px/1.3 ui-monospace, monospace; padding: .45rem; border: 1px solid #cbd5e1; border-radius: 8px;
+  resize: none; overflow-wrap: anywhere; }
+.schrift-meldung { margin: 0; color: #b91c1c; font-size: .9rem; }
+.schrift-meldung[hidden] { display: none; }
+.schrift-knoepfe { display: flex; gap: .4rem; }
+.schrift-knoepfe .export-weiter { flex: 1; }
+.schrift-entfernen, .schrift-zurueck { background: #eef2f5; color: #0f3d4a; padding: .55rem .7rem; }
+.export-schleier { position: fixed; z-index: 3050; display: flex; align-items: center; justify-content: center;
+  background: #f7f8fa; color: #0f3d4a; font: 600 1.2rem 'Segoe UI', system-ui, sans-serif; }
+.export-schleier[hidden] { display: none; }

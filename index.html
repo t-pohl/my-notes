@@ -13,7 +13,10 @@
 <link rel="icon" type="image/svg+xml" href="images/favicon.svg">
 <link rel="icon" type="image/png" sizes="32x32" href="images/favicon-32.png">
 <link rel="stylesheet" href="stil.css">
+<link rel="stylesheet" href="tinte/tinte.css">
 <link rel="stylesheet" href="app.css">
+<script>/* Editor-Adresse: gleich die Editor-Ansicht, ohne die Startseite aufblitzen zu lassen (app.js) */
+if (/^#\/dok\//.test(location.hash)) document.documentElement.classList.add('im-editor');</script>
 </head>
 <body>
 <div class="ansicht-start">
@@ -46,6 +49,33 @@
   </main>
 </div>
 <div class="ziehen-hinweis" hidden>PDFs hier loslassen zum Importieren</div>
-<script type="module" src="js/start.js"></script>
+<div class="ansicht-editor">
+  <header class="folien-kopf">
+    <button type="button" class="folien-home" title="Zur Übersicht (die Dokumente bleiben offen)" aria-label="Zur Übersicht"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></g></svg></button>
+    <nav class="folien-reiter" role="tablist" aria-label="Offene Dokumente"></nav>
+    <div class="folien-werkzeuge">
+<!-- tinte: werkzeuge.html (ein Test prueft, dass es dasselbe ist) -->
+    <div class="stift-gruppe">
+      <div class="stift-palette" role="toolbar" aria-label="Stiftfarbe" hidden></div>
+      <button type="button" class="folien-stift" title="Stift (S)" aria-label="Stift" aria-pressed="false"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M16.5 3.5l4 4L8 20l-5 1 1-5z"/><path d="M14 6l4 4"/></g></svg></button>
+    </div>
+    <button type="button" class="folien-laser" title="Laserpointer (L)" aria-label="Laserpointer" aria-pressed="false"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M14.5 9.5 4 20"/><path d="M16.8 11.8 6.3 22.3"/><path d="M14.5 9.5l2.3 2.3"/><path d="M4 20l2.3 2.3"/><path d="M19 2.5v2M21.5 5h-2M16.3 2.8l1.2 1.2M21.2 7.7 20 6.5"/></g><circle cx="18.3" cy="6.2" r="2.1" fill="#ef4444"/></svg></button>
+    <button type="button" class="folien-neu" title="Karierte Seite nach dieser einfügen" aria-label="Karierte Seite einfügen"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
+<!-- tinte: werkzeuge.html ende -->
+    </div>
+  </header>
+  <main class="folien"></main>
+  <p class="seiten-marke" aria-live="polite" hidden></p>
+  <p class="editor-meldung" role="alert" hidden></p>
+  <canvas class="laser-flaeche" hidden></canvas>
+</div>
+<script type="module" src="js/app.js"></script>
+<!-- Geteilte Werkzeuge der Tafelbilder (tinte/), nach dem Modul js/app.js: es stellt den Wirt TafelFolien bereit.
+     Reihenfolge wie im Tafelbild (Ereignis-Listener: TafelWischen nach TafelBlatt). -->
+<script defer src="tinte/reiter.js"></script>
+<script defer src="tinte/laser.js"></script>
+<script defer src="tinte/stift.js"></script>
+<script defer src="tinte/blatt.js"></script>
+<script defer src="tinte/wischen.js"></script>
 </body>
 </html>

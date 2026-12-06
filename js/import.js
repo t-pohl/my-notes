@@ -32,6 +32,30 @@ async function vorschau(doc) {
   return blob ? blob.arrayBuffer() : null;
 }
 
+// Groesse der angezeigten Seite in pt (nach /Rotate), wie pdf.js sie zeichnet
+async function groesse(doc, index) {
+  const v = (await doc.getPage(index + 1)).getViewport({scale: 1});
+  return {w: v.width, h: v.height};
+}
+
+// Eintraege fuer dok.seiten, je Seite des PDFs
+async function seitenGroessen(doc, n) {
+  const out = [];
+  for (let i = 0; i < n; i++) out.push({id: neueId(), art: 'quelle', index: i, ...await groesse(doc, i)});
+  return out;
+}
+
+// Dokumente von vor den Seitengroessen: w, h nachtragen (aendert die Eintraege). -> true, wenn etwas fehlte
+export async function groessenNachtragen(seiten, doc) {
+  let fehlte = false;
+  for (const e of seiten) {
+    if (e.art !== 'quelle' || e.w) continue;
+    Object.assign(e, await groesse(doc, e.index));
+    fehlte = true;
+  }
+  return fehlte;
+}
+
 const titelAus = name => name.replace(/\.pdf$/i, '').trim() || 'Ohne Titel';
 
 // Schon im Ordner (dasselbe PDF): kein Fehler im eigentlichen Sinn, die Meldung ist nur ein Hinweis
@@ -57,7 +81,7 @@ export async function importieren(datei, ordner) {
     const n = doc.numPages, jetzt = Date.now();
     const titel = freierTitel(titelAus(datei.name), hier.map(d => d.titel));
     const dok = {id: neueId(), titel, ordner, erstellt: jetzt, geaendert: jetzt, quelle: hash, bytes: daten.byteLength,
-      seiten: Array.from({length: n}, (_, index) => ({id: neueId(), art: 'quelle', index})),
+      seiten: await seitenGroessen(doc, n),
       vorschau: await vorschau(doc), gesichert: null};
     try { await dokumentAnlegen(dok, daten.buffer); }
     catch (e) { throw new Error(`${datei.name}: lässt sich nicht speichern (${e && e.message || e}).`); }
