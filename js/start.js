@@ -23,8 +23,23 @@ export const ordnerHref = id => (id ? `#/ordner/${encodeURIComponent(id)}` : '#/
 // Ordner id (null: oberste Ebene) zeigen
 export async function zeigen(id) {
   ordner = id;
-  await zeichnen();
+  await Promise.all([zeichnen(), letztesAnzeigen()]);
   speicherAnzeigen();
+}
+
+// "Letztes Dokument": zurueck in den Reiter, der im Editor zuletzt aktiv war (Sitzung 'editor', editor.js),
+// auf der Seite, auf der er stand. Nur, wenn es das Dokument noch gibt.
+const letztes = $('.letztes-dokument');
+async function letztesAnzeigen() {
+  const s = await S.sitzungLesen('editor').catch(() => null);
+  const offen = (s && s.offen) || [];
+  const id = (s && s.aktiv) || (offen.length ? offen[offen.length - 1].id : null);
+  const dok = id ? await S.dokumentHolen(id).catch(() => null) : null;
+  letztes.hidden = !dok;
+  if (!dok) { letztes.removeAttribute('href'); return; }
+  letztes.href = `#/dok/${encodeURIComponent(dok.id)}`;
+  letztes.title = `„${dok.titel}“ öffnen`;
+  letztes.querySelector('.letztes-titel').textContent = dok.titel;
 }
 
 /* ------------------------------------------------------------ Darstellung */

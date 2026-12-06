@@ -1,16 +1,16 @@
 {
- "version": "2b26e21d10ab517f",
+ "version": "98c1ab42842f6b17",
  "dateien": [
   {
    "url": "",
-   "hash": "782d96c036b07368",
-   "bytes": 5717,
+   "hash": "511ee3315c864bd4",
+   "bytes": 5821,
    "art": "seite"
   },
   {
    "url": "app.css",
-   "hash": "56422c5ea068f454",
-   "bytes": 9999,
+   "hash": "3136ca0d83814722",
+   "bytes": 11073,
    "art": "datei"
   },
   {
@@ -45,8 +45,8 @@
   },
   {
    "url": "js/editor.js",
-   "hash": "220ead84122fc753",
-   "bytes": 12269,
+   "hash": "5a427689f4475d8a",
+   "bytes": 12283,
    "art": "datei"
   },
   {
@@ -81,8 +81,8 @@
   },
   {
    "url": "js/seiten.js",
-   "hash": "f697dddad527e21e",
-   "bytes": 4735,
+   "hash": "30cfb71c1963f49b",
+   "bytes": 6435,
    "art": "datei"
   },
   {
@@ -93,8 +93,8 @@
   },
   {
    "url": "js/start.js",
-   "hash": "8a8d5ac207818ffa",
-   "bytes": 16174,
+   "hash": "5f3e4d3ffce889e2",
+   "bytes": 16975,
    "art": "datei"
   },
   {
@@ -135,8 +135,8 @@
   },
   {
    "url": "tinte/tinte.css",
-   "hash": "a27f85471d113c4b",
-   "bytes": 16215,
+   "hash": "346b42bb35b1c0f2",
+   "bytes": 17853,
    "art": "datei"
   },
   {

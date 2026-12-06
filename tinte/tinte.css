@@ -6,6 +6,10 @@
    statt Reitern, der Home-Knopf der Web-App aus websiten/gemeinsam/offline.js, eine Scrollleiste). Alles darin muss
    in 2.4rem passen (Hoehe minus padding-top); die Werkzeuge sind genau so hoch. Die Reiter scrollen ohne sichtbare
    Scrollleiste (sie wuerde Hoehe kosten): Wischen/Mausrad, und der aktive Reiter wird ins Bild geholt (Wirt). */
+/* iPad: Hover-Farben gelten nur mit Maus oder Trackpad (@media (hover: hover)); nach einem Tipp blieben sie sonst
+   stehen, etwa am Stift-Knopf nach dem Abwaehlen. Keine graue Tipp-Hervorhebung: Sie blieb stehen, wenn der Knopf
+   beim Tippen wanderte oder verschwand. */
+.folien-kopf, .auswahl-leiste, .auswahl-feld, .auswahl-einfuegen, .export-dialog { -webkit-tap-highlight-color: transparent; }
 .folien-kopf { flex: none; display: flex; align-items: stretch; background: #0f3d4a; padding: .4rem .6rem 0; gap: .5rem;
   box-sizing: border-box; height: 2.8rem; }
 .folien-reiter { flex: 1 1 auto; min-width: 0; display: flex; gap: .25rem; overflow-x: auto; overflow-y: hidden;
@@ -21,16 +25,16 @@
 .folien-pfeil { display: none; flex: none; align-self: center; margin-bottom: .4rem; border: 0; background: transparent;
   color: #d7e6ea; cursor: pointer; padding: .3rem .35rem; border-radius: 8px; line-height: 0; touch-action: manipulation; }
 .folien-kopf.reiter-ueberlauf .folien-pfeil { display: inline-flex; }
-.folien-pfeil:hover { color: #fff; background: rgba(255,255,255,.12); }
+@media (hover: hover) { .folien-pfeil:hover { color: #fff; background: rgba(255,255,255,.12); } }
 .folien-pfeil.aus { visibility: hidden; pointer-events: none; }
 .folien-kopf.stift-an .folien-pfeil { display: none; }
-.folien-reiter button[role=tab]:hover { background: rgba(255,255,255,.22); color: #fff; }
+@media (hover: hover) { .folien-reiter button[role=tab]:hover { background: rgba(255,255,255,.22); color: #fff; } }
 .folien-reiter button[role=tab][aria-selected=true] { background: #f7f8fa; color: #0f3d4a; }
 .folien-kopf button:focus-visible { outline: 3px solid #4fe0dc; outline-offset: -3px; }
 .folien-werkzeuge { flex: none; display: flex; align-items: center; gap: .2rem; padding-bottom: .4rem; }
 .folien-werkzeuge button { border: 0; background: transparent; color: #d7e6ea; cursor: pointer; font-size: 1.4rem;
   line-height: 1; padding: .3rem .55rem; border-radius: 8px; display: inline-flex; align-items: center; }
-.folien-werkzeuge button:hover { color: #fff; background: rgba(255,255,255,.12); }
+@media (hover: hover) { .folien-werkzeuge button:hover { color: #fff; background: rgba(255,255,255,.12); } }
 .folien-werkzeuge button[hidden] { display: none; }
 
 /* --- Laserpointer: Flaeche ueber allem faengt Klicks ab, nur der Laser-Knopf liegt darueber --- */
@@ -54,7 +58,7 @@ body.laser-an .folien-werkzeuge .folien-neu { position: relative; z-index: 3001;
 .folien-werkzeuge .folien-stift::after { content: ""; position: absolute; right: .3rem; bottom: .3rem; width: .5rem; height: .5rem;
   border-radius: 50%; background: var(--farbe, #1b1f24); box-shadow: 0 0 0 1.5px #0f3d4a, 0 0 0 2.5px #d7e6ea; }
 .stift-gruppe.offen .folien-stift { background: #f7f8fa; color: #0f3d4a; border-radius: 0 8px 8px 0; }
-.stift-gruppe.offen .folien-stift:hover { background: #f7f8fa; color: #0f3d4a; }
+@media (hover: hover) { .stift-gruppe.offen .folien-stift:hover { background: #f7f8fa; color: #0f3d4a; } }
 .stift-palette { display: flex; flex-direction: row; align-items: center; align-self: stretch; gap: .3rem; min-width: 0;
   padding: 0 .4rem 0 .6rem; background: #f7f8fa; border-radius: 8px 0 0 8px; }
 .stift-palette[hidden] { display: none; }
@@ -63,10 +67,10 @@ body.laser-an .folien-werkzeuge .folien-neu { position: relative; z-index: 3001;
 .stift-palette hr { align-self: center; width: 0; height: 1.3rem; border: 0; border-left: 1px solid #c9d4d8; margin: 0 .15rem; }
 .folien-werkzeuge .stift-farbe { flex: none; width: 1.35rem; height: 1.35rem; padding: 0; border-radius: 50%; background: var(--farbe);
   box-shadow: inset 0 0 0 1px rgba(0,0,0,.25); }
-.folien-werkzeuge .stift-farbe:hover { background: var(--farbe); transform: scale(1.12); }
+@media (hover: hover) { .folien-werkzeuge .stift-farbe:hover { background: var(--farbe); transform: scale(1.12); } }
 .folien-werkzeuge .stift-farbe[aria-pressed=true] { box-shadow: inset 0 0 0 1px rgba(0,0,0,.25), 0 0 0 3px #f7f8fa, 0 0 0 5px #0f3d4a; }
 .folien-werkzeuge .stift-werkzeug { flex: none; color: #0f3d4a; padding: .2rem; }
-.folien-werkzeuge .stift-werkzeug:hover { color: #0f3d4a; background: #e3ebee; }
+@media (hover: hover) { .folien-werkzeuge .stift-werkzeug:hover { color: #0f3d4a; background: #e3ebee; } }
 .folien-werkzeuge .stift-werkzeug[aria-pressed=true] { background: #0f3d4a; color: #fff; }
 .folien-werkzeuge .stift-werkzeug:disabled { opacity: .3; cursor: default; background: none; }
 .stift-flaeche { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 50; pointer-events: none; }
@@ -83,7 +87,7 @@ body.laser-an .folien-werkzeuge .folien-neu { position: relative; z-index: 3001;
 .stift-flaeche.aktiv.radiert { cursor: cell; }
 .stift-flaeche.aktiv.lasso.verschiebbar { cursor: move; }
 .folien-werkzeuge .stift-dicke { flex: none; width: 1.8rem; height: 1.6rem; padding: 0; justify-content: center; border-radius: 6px; }
-.folien-werkzeuge .stift-dicke:hover { background: #e3ebee; }
+@media (hover: hover) { .folien-werkzeuge .stift-dicke:hover { background: #e3ebee; } }
 .stift-dicke span { width: var(--d); height: var(--d); border-radius: 50%; background: var(--farbe, #1b1f24);
   box-shadow: 0 0 0 1px rgba(0,0,0,.3); }
 .stift-dicke.radierer span { border: 1.5px dashed #0f3d4a; box-shadow: none; box-sizing: border-box; }
@@ -102,10 +106,10 @@ body.laser-an .folien-werkzeuge .folien-neu { position: relative; z-index: 3001;
 .auswahl-leiste[hidden], .auswahl-feld[hidden] { display: none; }
 .auswahl-leiste button { flex: none; display: flex; align-items: center; justify-content: center; width: 2.4rem; height: 2.4rem;
   padding: 0; border: 0; border-radius: 50%; background: transparent; color: #0f3d4a; cursor: pointer; }
-.auswahl-leiste button:hover { background: #e3ebee; }
+@media (hover: hover) { .auswahl-leiste button:hover { background: #e3ebee; } }
 .auswahl-leiste .auswahl-farbe { width: 2rem; height: 2rem; margin: .2rem; background: var(--farbe, #1b1f24); color: #fff;
   box-shadow: inset 0 0 0 1px rgba(0,0,0,.25); }
-.auswahl-leiste .auswahl-farbe:hover { background: var(--farbe, #1b1f24); transform: scale(1.08); }
+@media (hover: hover) { .auswahl-leiste .auswahl-farbe:hover { background: var(--farbe, #1b1f24); transform: scale(1.08); } }
 .auswahl-leiste .auswahl-farbe.hell { color: #1b1f24; }
 .auswahl-leiste .auswahl-farbe.bunt, .auswahl-leiste .auswahl-farbe.bunt:hover { color: #fff;
   background: radial-gradient(circle, rgba(255,255,255,.95) 0 22%, rgba(255,255,255,0) 62%),
@@ -115,12 +119,12 @@ body.laser-an .folien-werkzeuge .folien-neu { position: relative; z-index: 3001;
 .auswahl-leiste svg { width: 1.3rem; height: 1.3rem; }
 .auswahl-leiste .auswahl-dicke[aria-expanded=true] { background: #d3e0e5; }
 .auswahl-leiste .auswahl-loeschen { color: #dc2626; }
-.auswahl-leiste .auswahl-loeschen:hover { background: #fde8e8; }
+@media (hover: hover) { .auswahl-leiste .auswahl-loeschen:hover { background: #fde8e8; } }
 .auswahl-leiste .auswahl-loeschen svg { width: 1.45rem; height: 1.45rem; }
 .auswahl-einfuegen { position: absolute; z-index: 60; transform-origin: 0 0; padding: .55rem 1rem; border: 0;
   border-radius: 10px; background: #1b1f24; color: #fff; font: 600 .95rem/1.2 system-ui, sans-serif; cursor: pointer;
   box-shadow: 0 6px 18px rgba(15, 61, 74, .3); touch-action: manipulation; -webkit-user-select: none; user-select: none; }
-.auswahl-einfuegen:hover { background: #0f3d4a; }
+@media (hover: hover) { .auswahl-einfuegen:hover { background: #0f3d4a; } }
 .auswahl-einfuegen[hidden] { display: none; }
 .auswahl-trenner { align-self: stretch; width: 0; margin: .35rem .1rem; border-left: 1px solid #d5dee2; }
 .auswahl-feld { padding: .55rem .7rem .7rem; border-radius: 14px; color: #0f3d4a; }
@@ -129,13 +133,13 @@ body.laser-an .folien-werkzeuge .folien-neu { position: relative; z-index: 3001;
 .auswahl-raster button { flex: none; display: flex; align-items: center; justify-content: center; width: 2.2rem; height: 2.2rem;
   padding: 0; border: 0; border-radius: 50%; background: var(--farbe); color: #fff; cursor: pointer;
   box-shadow: inset 0 0 0 1px rgba(0,0,0,.25); }
-.auswahl-raster button:hover { transform: scale(1.1); }
+@media (hover: hover) { .auswahl-raster button:hover { transform: scale(1.1); } }
 .auswahl-raster button.hell { color: #1b1f24; }
 .auswahl-raster button svg { width: 1.3rem; height: 1.3rem; visibility: hidden; }
 .auswahl-raster button[aria-pressed=true] svg { visibility: visible; }
 .auswahl-raster button:disabled { opacity: .25; cursor: default; transform: none; }
 .auswahl-dicken .auswahl-raster button { background: #f1f5f7; box-shadow: none; }
-.auswahl-dicken .auswahl-raster button:hover { transform: none; background: #e3ebee; }
+@media (hover: hover) { .auswahl-dicken .auswahl-raster button:hover { transform: none; background: #e3ebee; } }
 .auswahl-dicken .auswahl-raster button[aria-pressed=true] { background: #d3e0e5; box-shadow: inset 0 0 0 2px #0f3d4a; }
 .auswahl-dicken .auswahl-raster span { width: var(--d); height: var(--d); border-radius: 50%; background: var(--farbe, #1b1f24); }
 
@@ -151,14 +155,14 @@ body.laser-an .folien-werkzeuge .folien-export { position: relative; z-index: 30
 .export-kopf { display: flex; align-items: center; justify-content: space-between; color: #0f3d4a; }
 .export-dialog button { border: 0; cursor: pointer; font: inherit; border-radius: 9px; }
 .export-zu { background: transparent; color: #64748b; padding: .2rem .45rem; }
-.export-zu:hover { background: #eef2f5; }
+@media (hover: hover) { .export-zu:hover { background: #eef2f5; } }
 .export-start, .export-weiter { background: #e6eef2; color: #0f3d4a; font-weight: 600; padding: .65rem .8rem; text-align: left;
   display: flex; justify-content: space-between; gap: .6rem; }
 .export-start small { font-weight: 400; color: #5b7280; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.export-start:hover, .export-weiter:hover { background: #d3e2ea; }
+@media (hover: hover) { .export-start:hover, .export-weiter:hover { background: #d3e2ea; } }
 .export-start:disabled { opacity: .5; cursor: default; }
 .export-weiter { background: #0f3d4a; color: #fff; justify-content: center; }
-.export-weiter:hover { background: #135e66; }
+@media (hover: hover) { .export-weiter:hover { background: #135e66; } }
 .export-dialog button:focus-visible { outline: 3px solid #4fe0dc; outline-offset: 1px; }
 .export-datei { margin: 0; color: #475569; font-size: .9rem; overflow-wrap: anywhere; }
 .export-fehler { margin: 0; color: #b91c1c; font-size: .9rem; }
@@ -180,3 +184,14 @@ body.laser-an .folien-werkzeuge .folien-export { position: relative; z-index: 30
 .export-schleier { position: fixed; z-index: 3050; display: flex; align-items: center; justify-content: center;
   background: #f7f8fa; color: #0f3d4a; font: 600 1.2rem 'Segoe UI', system-ui, sans-serif; }
 .export-schleier[hidden] { display: none; }
+
+/* --- Seitenenden auf Blaettern, die laenger sind als eine Seite: gestrichelte Marken am linken und rechten Rand,
+   rechts beschriftet (div.blatt-seitenende > span, oben = Grenze). Wann sie zu sehen sind, entscheidet der Wirt
+   (Tafelbild: bei Stift an; myNotes: immer). --- */
+.blatt-seitenende { position: absolute; left: 0; right: 0; height: 0; z-index: 1; pointer-events: none; }
+.blatt-seitenende::before, .blatt-seitenende::after { content: ""; position: absolute; top: -1px; width: 2.4rem;
+  border-top: 2px dashed rgba(15, 61, 74, .5); }
+.blatt-seitenende::before { left: .15rem; }
+.blatt-seitenende::after { right: .15rem; }
+.blatt-seitenende span { position: absolute; right: .2rem; bottom: 3px; font: 600 .62rem/1 'Segoe UI', system-ui, sans-serif;
+  color: rgba(15, 61, 74, .55); letter-spacing: .02em; }

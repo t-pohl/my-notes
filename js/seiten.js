@@ -1,15 +1,20 @@
 // Wirt fuer die geteilten Werkzeuge (tinte/, Vertrag in tinte/README.md): window.TafelFolien ueber die Seiten des
 // aktiven Dokuments. Jede Seite ist ein section.folie.folie-blatt (scrollt senkrecht, die Seite fuellt die Breite) mit
 // einem Kasten .pdf-seite im Seitenformat: darin canvas.pdf-bild (Seite aus dem PDF, render.js) oder ein kariertes
-// Blatt (Plus). Der Kasten ist der Rahmen der Striche (basis): x und y sind Anteile der Seite, nichts verzerrt sich
-// beim Drehen des iPads. cmBreite ist die echte Breite der Seite (pt / 72 * 2,54): Lineal und Strichdicken messen
-// echte cm, ein Kaestchen der Plus-Seiten ist 5 mm.
+// Blatt (Plus). Der Kasten ist der Rahmen der Striche (basis, eine Seitenhoehe): x und y sind Anteile der Seite,
+// nichts verzerrt sich beim Drehen des iPads. cmBreite ist die echte Breite der Seite (pt / 72 * 2,54): Lineal und
+// Strichdicken messen echte cm, ein Kaestchen der Plus-Seiten ist 1 cm.
+// Plus-Seiten (A4 hoch) wachsen nach unten wie die Blaetter der Tafelbilder: Unter der letzten beschriebenen Seite
+// liegt immer eine leere, wer weiterscrollt, beginnt die naechste Seite (y > 1 im Rahmen der ersten). Jede Seite hat
+// ihr eigenes Raster (wie spaeter im Export), gestrichelte Marken am Rand zeigen die Grenzen (tinte.css).
 // Muss vor den tinte-Skripten ausgewertet sein (index.html: Modul zuerst, dann die Skripte mit defer).
 const bereich = document.querySelector('main.folien');
 const marke = document.querySelector('.seiten-marke');
 const MARKE_MS = 1400;
 const eintraege = new WeakMap();      // Seiten-Element -> Eintrag aus dok.seiten ({id, art, index | vorlage, w, h})
+const hoehen = new WeakMap();         // Plus-Seite -> Zahl der Seitenhoehen (beschriebene und eine leere)
 let seiten = [], aktuell = 0, markeUhr = 0;
+export const A4 = {w: 595.2756, h: 841.8898};   // pt, Format der Plus-Seiten (hoch)
 let beimWechsel = () => {}, beimPlus = () => {};
 
 const cmVon = e => e.w / 72 * 2.54;
@@ -23,12 +28,35 @@ export function seiteBauen(e) {
   kasten.className = 'pdf-seite';
   kasten.style.aspectRatio = `${e.w} / ${e.h}`;
   kasten.style.setProperty('--cm-zahl', String(cmVon(e)));
-  if (e.art === 'neu') kasten.innerHTML = '<div class="blatt blatt-kariert" aria-label="Kariertes Blatt"></div>';
-  else kasten.innerHTML = '<canvas class="pdf-bild" width="0" height="0" aria-hidden="true"></canvas>';
   f.appendChild(kasten);
   eintraege.set(f, e);
+  if (e.art === 'neu') hoeheSetzen(f, 2);
+  else kasten.innerHTML = '<canvas class="pdf-bild" width="0" height="0" aria-hidden="true"></canvas>';
   return f;
 }
+
+// Plus-Seite k Seitenhoehen hoch: je Seite ein kariertes Blatt, dazwischen die Marken
+function hoeheSetzen(f, k) {
+  const e = eintraege.get(f), box = kasten(f), v = e.h / e.w;       // Seitenhoehe in Kastenbreiten
+  hoehen.set(f, k);
+  box.style.aspectRatio = `${e.w} / ${e.h * k}`;
+  let html = '';
+  for (let i = 0; i < k; i++) {
+    html += `<div class="blatt blatt-kariert" style="top: calc(100cqw * ${i * v}); height: calc(100cqw * ${v})"></div>`;
+    if (i) html += `<div class="blatt-seitenende" style="top: calc(100cqw * ${i * v})" aria-hidden="true"><span>Seite ${i + 1}</span></div>`;
+  }
+  box.innerHTML = html;
+}
+
+// Nach jeder Aenderung der Striche einer Plus-Seite (editor.js): reichen sie in die leere Seite, kommt eine dazu
+export function wachsen(f, striche) {
+  if (!hoehen.has(f)) return;
+  let unten = 0;
+  for (const s of striche || []) for (const p of s.pkte) if (p[1] > unten) unten = p[1];
+  const k = Math.floor(unten) + 2;
+  if (k > hoehen.get(f)) hoeheSetzen(f, k);
+}
+export const hoehe = f => hoehen.get(f) || 1;
 export const eintrag = f => eintraege.get(f);
 export const kasten = f => f.firstElementChild;
 
@@ -72,9 +100,11 @@ export function melden({wechsel, plus}) { beimWechsel = wechsel; beimPlus = plus
 export const aktuelleNummer = () => aktuell;
 export const alle = () => seiten.slice();
 
+// Rahmen der Striche: der Kasten, eine Seitenhoehe hoch (Plus-Seiten sind laenger)
 function basis(f) {
-  const r = (f && f.isConnected ? kasten(f) : bereich).getBoundingClientRect();
-  return {links: r.left, oben: r.top, breite: r.width || 1, hoehe: r.height || 1};
+  const r = (f && f.isConnected ? kasten(f) : bereich).getBoundingClientRect(), e = f && eintraege.get(f);
+  const hoehe = e && f.isConnected ? r.width * e.h / e.w : r.height;
+  return {links: r.left, oben: r.top, breite: r.width || 1, hoehe: hoehe || 1};
 }
 
 window.TafelFolien = {

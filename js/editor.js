@@ -40,6 +40,7 @@ let speicherUhr = 0, kette = Promise.resolve();
 document.addEventListener('tafel-schrift', () => {
   const f = window.TafelFolien.folie();
   if (!f || !reiterVon.has(f)) return;
+  Seiten.wachsen(f, new Map(T().alle()).get(f));
   schmutzig.add(f);
   clearTimeout(speicherUhr);
   speicherUhr = setTimeout(speichern, SPEICHERN_MS);
@@ -120,7 +121,10 @@ async function aufbauen(r, doc) {
     reiterVon.set(f, r);
     return f;
   });
-  r.seiten.forEach(f => { const s = notizen.get(f.dataset.seite); if (s && s.length) T().laden(f, s); });
+  r.seiten.forEach(f => {
+    const s = notizen.get(f.dataset.seite);
+    if (s && s.length) { T().laden(f, s); Seiten.wachsen(f, s); }
+  });
 }
 
 async function pdfLaden(r) {
@@ -177,12 +181,11 @@ Seiten.melden({
   plus: () => plus().catch(err => melden(`Seite nicht eingefügt: ${err.message || err}`)),
 });
 
-// Plus: nach der aktuellen Seite eine karierte Seite im Format der aktuellen, zeigen, Stift an
+// Plus: nach der aktuellen Seite eine karierte Seite (A4 hoch, waechst nach unten), zeigen, Stift an
 async function plus() {
   const r = aktiv;
   if (!r || !r.seiten || !sichtbar()) return;
-  const jetzt = Seiten.eintrag(r.seiten[Seiten.aktuelleNummer()]);
-  const f = Seiten.seiteBauen({id: S.neueId(), art: 'neu', vorlage: 'kariert', w: jetzt.w, h: jetzt.h});
+  const f = Seiten.seiteBauen({id: S.neueId(), art: 'neu', vorlage: 'kariert', ...Seiten.A4});
   reiterVon.set(f, r);
   Seiten.einhaengen(f);
   r.seiten = Seiten.alle();
