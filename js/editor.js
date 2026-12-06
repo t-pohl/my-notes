@@ -178,14 +178,16 @@ Seiten.melden({
     sitzungMerken(false);
     Render.zeichnen();
   },
-  plus: () => plus().catch(err => melden(`Seite nicht eingefügt: ${err.message || err}`)),
+  plus: format => plus(format).catch(err => melden(`Seite nicht eingefügt: ${err.message || err}`)),
 });
 
-// Plus: nach der aktuellen Seite eine karierte Seite (A4 hoch, waechst nach unten), zeigen, Stift an
-async function plus() {
+// Plus-Menue (tinte/plus.js): nach der aktuellen Seite eine karierte Seite A4 hoch oder quer (waechst nach unten),
+// zeigen, Stift an
+async function plus(format) {
   const r = aktiv;
   if (!r || !r.seiten || !sichtbar()) return;
-  const f = Seiten.seiteBauen({id: S.neueId(), art: 'neu', vorlage: 'kariert', ...Seiten.A4});
+  const {w, h} = Seiten.A4, groesse = format === 'quer' ? {w: h, h: w} : {w, h};
+  const f = Seiten.seiteBauen({id: S.neueId(), art: 'neu', vorlage: 'kariert', ...groesse});
   reiterVon.set(f, r);
   Seiten.einhaengen(f);
   r.seiten = Seiten.alle();

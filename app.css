@@ -1,12 +1,9 @@
 /* myNotes: Startseite (Ordner und Dokumente als Kacheln). Grundaussehen aus stil.css (websiten/gemeinsam, wie die
    Schul-Websites); hier nur, was die App dazu braucht. */
 /* iPad: keine graue Tipp-Hervorhebung - sie blieb auf der Seite stehen, wenn das Angetippte verschwand (Kachel ->
-   Editor). Hover-Effekte nur mit Maus oder Trackpad (@media (hover: hover)), sonst bleiben sie nach dem Tippen
-   haengen; fuer die Kacheln aus stil.css hier zurueckgesetzt. */
+   Editor). Hover-Effekte nur mit Maus oder Trackpad (@media (hover: hover), auch in stil.css), sonst bleiben sie
+   nach dem Tippen haengen. */
 html { -webkit-tap-highlight-color: transparent; }
-@media (hover: none) {
-  .stufen-kachel:hover, .feld-kachel:hover { transform: none; box-shadow: 0 4px 14px rgba(15, 23, 42, .18); }
-}
 .leiste { padding-top: max(.8rem, env(safe-area-inset-top)); }
 .start-knoepfe { display: flex; flex-wrap: wrap; gap: .6rem; margin: .6rem 0 1.2rem; }
 .knopf { display: inline-flex; align-items: center; gap: .4rem; border: 1px solid #cbd5e1; background: #fff; color: #1e3348;

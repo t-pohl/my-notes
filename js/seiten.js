@@ -4,9 +4,10 @@
 // Blatt (Plus). Der Kasten ist der Rahmen der Striche (basis, eine Seitenhoehe): x und y sind Anteile der Seite,
 // nichts verzerrt sich beim Drehen des iPads. cmBreite ist die echte Breite der Seite (pt / 72 * 2,54): Lineal und
 // Strichdicken messen echte cm, ein Kaestchen der Plus-Seiten ist 1 cm.
-// Plus-Seiten (A4 hoch) wachsen nach unten wie die Blaetter der Tafelbilder: Unter der letzten beschriebenen Seite
-// liegt immer eine leere, wer weiterscrollt, beginnt die naechste Seite (y > 1 im Rahmen der ersten). Jede Seite hat
-// ihr eigenes Raster (wie spaeter im Export), gestrichelte Marken am Rand zeigen die Grenzen (tinte.css).
+// Plus-Seiten (A4 hoch oder quer, Plus-Menue tinte/plus.js) wachsen nach unten wie die Blaetter der Tafelbilder:
+// Unter der letzten beschriebenen Seite liegt immer eine leere, wer weiterscrollt, beginnt die naechste Seite (y > 1
+// im Rahmen der ersten). Jede Seite hat ihr eigenes Raster (wie spaeter im Export), gestrichelte Marken am Rand
+// zeigen die Grenzen (tinte.css).
 // Muss vor den tinte-Skripten ausgewertet sein (index.html: Modul zuerst, dann die Skripte mit defer).
 const bereich = document.querySelector('main.folien');
 const marke = document.querySelector('.seiten-marke');
@@ -14,7 +15,7 @@ const MARKE_MS = 1400;
 const eintraege = new WeakMap();      // Seiten-Element -> Eintrag aus dok.seiten ({id, art, index | vorlage, w, h})
 const hoehen = new WeakMap();         // Plus-Seite -> Zahl der Seitenhoehen (beschriebene und eine leere)
 let seiten = [], aktuell = 0, markeUhr = 0;
-export const A4 = {w: 595.2756, h: 841.8898};   // pt, Format der Plus-Seiten (hoch)
+export const A4 = {w: 595.2756, h: 841.8898};   // pt, A4 hoch; Plus-Seiten im Querformat tauschen w und h
 let beimWechsel = () => {}, beimPlus = () => {};
 
 const cmVon = e => e.w / 72 * 2.54;
@@ -95,7 +96,7 @@ function markeZeigen() {
   markeUhr = setTimeout(() => marke.classList.add('weg'), MARKE_MS);
 }
 
-// Rueckmeldungen an den Editor: wechsel(n, art) nach jedem Seitenwechsel, plus() fuer den Plus-Knopf
+// Rueckmeldungen an den Editor: wechsel(n, art) nach jedem Seitenwechsel, plus(format) fuer das Plus-Menue
 export function melden({wechsel, plus}) { beimWechsel = wechsel; beimPlus = plus; }
 export const aktuelleNummer = () => aktuell;
 export const alle = () => seiten.slice();
@@ -108,14 +109,10 @@ function basis(f) {
 }
 
 window.TafelFolien = {
-  zeige, einfuegen: () => beimPlus(), aktuell: () => aktuell, folie: () => seiten[aktuell] || null,
+  zeige, einfuegen: ({format} = {}) => beimPlus(format), aktuell: () => aktuell, folie: () => seiten[aktuell] || null,
   anzahl: () => seiten.length, folien: () => seiten.slice(), titel: f => `Seite ${seiten.indexOf(f) + 1}`,
   basis, cmBreite: f => (f && eintraege.has(f) ? cmVon(eintraege.get(f)) : 32), scroller: () => seiten[aktuell] || null,
 };
-
-// Plus-Knopf der Kopfzeile (tinte/werkzeuge.html): beim Tafelbild bindet ihn folien.js, hier der Editor
-const plusKnopf = document.querySelector('.folien-neu');
-if (plusKnopf) plusKnopf.addEventListener('click', () => beimPlus());
 
 // Pfeiltasten, Bild auf/ab (Presenter), Pos1/Ende blaettern - nur, wenn der Editor zu sehen ist
 document.addEventListener('keydown', e => {

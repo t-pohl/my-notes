@@ -2,6 +2,7 @@
    Gemeinsame Datei aller Websiten (websiten-info, websiten-mathe). Quelle: Repo schule, websiten/gemeinsam/.
    `websiten bauen` kopiert sie unveraendert in jede Site; nie im Site-Repo aendern (`websiten pruefen` meldet das). */
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { -webkit-tap-highlight-color: transparent; }   /* iPad: kein grauer Schatten nach dem Tipp auf eine Kachel */
 body { font-family: 'Segoe UI', system-ui, sans-serif; background: #f7f8fa; color: #1a1a2e; line-height: 1.6; }
 a { color: #2563eb; }
 
@@ -16,7 +17,7 @@ h1 { font-size: 2rem; letter-spacing: -.01em; margin-bottom: .4rem; }
 .einleitung { color: #475569; margin-bottom: .5rem; }
 .krumen { font-size: .92rem; color: #64748b; margin-bottom: .6rem; }
 .krumen a { color: #2563eb; text-decoration: none; }
-.krumen a:hover { text-decoration: underline; }
+@media (hover: hover) { .krumen a:hover { text-decoration: underline; } }
 .krumen .trenner { margin: 0 .3rem; color: #94a3b8; }
 
 .kacheln {
@@ -28,7 +29,10 @@ h1 { font-size: 2rem; letter-spacing: -.01em; margin-bottom: .4rem; }
   min-height: 150px; padding: 1.2rem 1.3rem; border-radius: 14px; color: #fff; text-decoration: none;
   box-shadow: 0 4px 14px rgba(15, 23, 42, .18); transition: transform .15s ease, box-shadow .15s ease;
 }
-.stufen-kachel:hover, .feld-kachel:hover { transform: translateY(-3px); box-shadow: 0 10px 24px rgba(15, 23, 42, .28); }
+/* iPad: Hover nur mit Maus oder Trackpad - nach einem Tipp bliebe die Kachel sonst angehoben mit Schatten stehen */
+@media (hover: hover) {
+  .stufen-kachel:hover, .feld-kachel:hover { transform: translateY(-3px); box-shadow: 0 10px 24px rgba(15, 23, 42, .28); }
+}
 .stufen-kachel:focus-visible, .feld-kachel:focus-visible { outline: 3px solid #4fe0dc; outline-offset: 3px; }
 
 .stufen-kachel { min-height: 170px; background: linear-gradient(135deg, #1b1f24 0%, #1e3348 60%, #135e66 100%); }
@@ -69,7 +73,7 @@ h1 { font-size: 2rem; letter-spacing: -.01em; margin-bottom: .4rem; }
 .offline-status[hidden] { display: none; }
 .offline-aktualisieren { border: 1px solid #0f5132; background: transparent; color: #0f5132; border-radius: 999px;
   padding: .15rem .75rem; font: inherit; font-size: .85rem; cursor: pointer; }
-.offline-aktualisieren:hover { background: #0f5132; color: #fff; }
+@media (hover: hover) { .offline-aktualisieren:hover { background: #0f5132; color: #fff; } }
 .offline-marke { position: absolute; top: .7rem; right: .8rem; font-size: .72rem; font-weight: 700;
   color: #1b1f24; background: #4fe0dc; border-radius: 999px; padding: .1rem .55rem; }
 .app-einrichten { margin: 1rem 0 2rem; background: #fff; border: 1px solid #dbe2ea; border-radius: 12px; padding: .8rem 1.1rem; }
@@ -86,8 +90,10 @@ h1 { font-size: 2rem; letter-spacing: -.01em; margin-bottom: .4rem; }
   font: inherit; font-size: .78rem; font-weight: 700; color: #1b1f24; background: #fff; border-radius: 999px;
   padding: .2rem .7rem; box-shadow: 0 2px 6px rgba(15, 23, 42, .25); transition: transform .15s ease, background .15s;
   -webkit-tap-highlight-color: transparent; }
-.kachel-huelle:hover .notizen-loeschen { transform: translateY(-3px); }
-.notizen-loeschen:hover { background: #e2e8f0; }
+@media (hover: hover) {
+  .kachel-huelle:hover .notizen-loeschen { transform: translateY(-3px); }
+  .notizen-loeschen:hover { background: #e2e8f0; }
+}
 .notizen-loeschen.sicher { background: #dc2626; color: #fff; }
 .notizen-loeschen:focus-visible { outline: 3px solid #4fe0dc; outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .kachel-huelle:hover .notizen-loeschen { transform: none; } }

@@ -31,7 +31,7 @@
 @media (hover: hover) { .folien-reiter button[role=tab]:hover { background: rgba(255,255,255,.22); color: #fff; } }
 .folien-reiter button[role=tab][aria-selected=true] { background: #f7f8fa; color: #0f3d4a; }
 .folien-kopf button:focus-visible { outline: 3px solid #4fe0dc; outline-offset: -3px; }
-.folien-werkzeuge { flex: none; display: flex; align-items: center; gap: .2rem; padding-bottom: .4rem; }
+.folien-werkzeuge { flex: none; display: flex; align-items: center; gap: .2rem; padding-bottom: .4rem; position: relative; }
 .folien-werkzeuge button { border: 0; background: transparent; color: #d7e6ea; cursor: pointer; font-size: 1.4rem;
   line-height: 1; padding: .3rem .55rem; border-radius: 8px; display: inline-flex; align-items: center; }
 @media (hover: hover) { .folien-werkzeuge button:hover { color: #fff; background: rgba(255,255,255,.12); } }
@@ -184,6 +184,16 @@ body.laser-an .folien-werkzeuge .folien-export { position: relative; z-index: 30
 .export-schleier { position: fixed; z-index: 3050; display: flex; align-items: center; justify-content: center;
   background: #f7f8fa; color: #0f3d4a; font: 600 1.2rem 'Segoe UI', system-ui, sans-serif; }
 .export-schleier[hidden] { display: none; }
+
+/* --- Plus-Menue (plus.js): Querformat oder Hochformat, unter dem Plus-Knopf; ueber der Laser-Flaeche (3000) --- */
+.plus-menue { position: absolute; z-index: 3003; display: flex; flex-direction: column; gap: .15rem; padding: .35rem;
+  background: #fff; border-radius: 10px; box-shadow: 0 8px 24px rgba(15, 23, 42, .28); min-width: 11.5rem; }
+.plus-menue[hidden] { display: none; }
+.folien-werkzeuge .plus-menue button { justify-content: flex-start; gap: .65rem; padding: .45rem .75rem .45rem .5rem;
+  color: #0f3d4a; background: transparent; font: 600 1rem/1.2 'Segoe UI', system-ui, sans-serif; white-space: nowrap; }
+@media (hover: hover) { .folien-werkzeuge .plus-menue button:hover { background: #e3ebee; color: #0f3d4a; } }
+.folien-werkzeuge .plus-menue button:focus-visible { outline: 3px solid #4fe0dc; outline-offset: -3px; }
+.folien-werkzeuge .folien-neu.offen { background: rgba(255,255,255,.18); color: #fff; }
 
 /* --- Seitenenden auf Blaettern, die laenger sind als eine Seite: gestrichelte Marken am linken und rechten Rand,
    rechts beschriftet (div.blatt-seitenende > span, oben = Grenze). Wann sie zu sehen sind, entscheidet der Wirt
