@@ -2,14 +2,14 @@
 // Krumenpfad, "+ Ordner", "PDF importieren" (auch per Ziehen), je Kachel ein Menue: Umbenennen, Verschieben, Loeschen.
 // Routen (Hash): #/ oberste Ebene, #/ordner/<id>, #/dok/<id> (Editor, folgt).
 import * as S from './speicher.js';
-import {importieren} from './import.js';
+import {importieren, SchonDa} from './import.js';
 import {speicherStand, dauerhaftErbitten} from './offline.js';
+import {sortierer, gleich} from './namen.js';
 
 const $ = sel => document.querySelector(sel);
 const kacheln = $('.kacheln'), krumen = $('.krumen'), titel = $('.ordner-titel'), leer = $('.leer');
 const meldungZeile = $('.start-meldung'), speicherZeile = $('.speicher-status');
 const WURZEL = 'Meine Notizen', NAME_MAX = 120, SICHER_MS = 4000;
-const sortierer = new Intl.Collator('de', {numeric: true, sensitivity: 'base'});
 let ordner = null;            // aktueller Ordner (id) oder null
 let zeichnung = 0;            // laufende Nummer: nur die juengste Darstellung schreibt ins DOM
 let bildUrls = [];            // Vorschau-URLs der gezeigten Kacheln (beim Neuzeichnen freigeben)
@@ -101,13 +101,15 @@ function melden(text, fehler = false) {
   meldungZeile.classList.toggle('fehler', fehler);
 }
 
+// Dauerhaft ja/nein (Browser) und was die Dokumente belegen (selbst gezaehlt: die Zahl des Browsers sinkt nach dem
+// Loeschen erst viel spaeter)
 async function speicherAnzeigen() {
-  const s = await speicherStand(), mb = b => (b / 1e6).toLocaleString('de-DE', {maximumFractionDigits: 0});
-  const teile = [s.dauerhaft === true ? 'Speicher dauerhaft ✓'
+  const [s, belegt] = await Promise.all([speicherStand(), S.belegung().catch(() => null)]);
+  const groesse = b => (b > 0 && b < 1e6 ? `${Math.max(1, Math.round(b / 1e3))} KB`
+    : `${(b / 1e6).toLocaleString('de-DE', {maximumFractionDigits: b < 1e7 ? 1 : 0})} MB`);
+  speicherZeile.textContent = [s.dauerhaft === true ? 'Speicher dauerhaft ✓'
     : s.dauerhaft === false ? 'Speicher nicht dauerhaft: Bei Platzmangel darf der Browser Dokumente löschen – wichtige als PDF exportieren.'
-      : ''];
-  if (s.belegt !== null) teile.push(`belegt ${mb(s.belegt)} MB`);
-  speicherZeile.textContent = teile.filter(Boolean).join(' · ');
+      : '', belegt !== null && `Dokumente: ${groesse(belegt)}`].filter(Boolean).join(' · ');
 }
 
 /* ------------------------------------------------------------ Menue je Kachel */
@@ -216,15 +218,22 @@ function nameFragen(ueberschrift, wert, knopf, pruefen = async () => {}) {
   });
 }
 
-async function nameFrei(name, eltern, ausser = null) {
-  const gleich = (await S.ordnerAlle()).find(o => o.eltern === eltern && o.id !== ausser
-    && sortierer.compare(o.name, name) === 0);
-  if (gleich) throw new Error(`Einen Ordner „${gleich.name}“ gibt es hier schon.`);
+// Je Ordner jeden Ordnernamen und jeden Dokumenttitel nur einmal (Gross/klein egal). wo: Ordner, in dem der Name
+// frei sein muss (id | null); ausser: das Ding selbst (Umbenennen). Wirft mit lesbarer Meldung, wenn vergeben.
+async function nameFrei(art, name, wo, ausser = null) {
+  const da = art === 'ordner'
+    ? (await S.ordnerAlle()).find(o => o.eltern === wo && o.id !== ausser && gleich(o.name, name))
+    : (await S.dokumenteIn(wo)).find(d => d.id !== ausser && gleich(d.titel, name));
+  if (!da) return;
+  const was = art === 'ordner' ? `einen Ordner „${da.name}“` : `ein Dokument „${da.titel}“`;
+  if (wo === ordner) throw new Error(`${was[0].toUpperCase()}${was.slice(1)} gibt es hier schon.`);
+  const ziel = wo ? (await S.ordnerHolen(wo)).name : WURZEL;
+  throw new Error(`In „${ziel}“ gibt es schon ${was}.`);
 }
 
 async function neuerOrdner() {
   const hier = ordner;
-  const name = await nameFragen('Neuer Ordner', '', 'Anlegen', n => nameFrei(n, hier));
+  const name = await nameFragen('Neuer Ordner', '', 'Anlegen', n => nameFrei('ordner', n, hier));
   if (!name) return;
   await S.ordnerAnlegen(name, hier);
   melden('');
@@ -236,7 +245,7 @@ async function umbenennen(art, id) {
   if (!ding) return zeichnen();
   const alt = art === 'ordner' ? ding.name : ding.titel;
   const name = await nameFragen(art === 'ordner' ? 'Ordner umbenennen' : 'Dokument umbenennen', alt, 'Umbenennen',
-    n => (art === 'ordner' ? nameFrei(n, ding.eltern, id) : Promise.resolve()));
+    n => nameFrei(art, n, art === 'ordner' ? ding.eltern : ding.ordner, id));
   if (!name || name === alt) return;
   if (art === 'ordner') await S.ordnerAendern(id, {name});
   else await S.dokumentAendern(id, {titel: name});
@@ -267,10 +276,9 @@ async function verschieben(art, id) {
     for (const b of f.querySelectorAll('[data-ziel]')) b.addEventListener('click', () => zu({id: b.dataset.ziel || null}));
   });
   if (!ziel) return;
-  if (art === 'ordner') {
-    await nameFrei(ding.name, ziel.id, id);
-    await S.ordnerAendern(id, {eltern: ziel.id});
-  } else await S.dokumentAendern(id, {ordner: ziel.id});
+  await nameFrei(art, name, ziel.id, id);
+  if (art === 'ordner') await S.ordnerAendern(id, {eltern: ziel.id});
+  else await S.dokumentAendern(id, {ordner: ziel.id});
   melden(`„${name}“ verschoben nach „${ziel.id ? alle.find(o => o.id === ziel.id).name : WURZEL}“.`);
   await zeichnen();
 }
@@ -283,18 +291,18 @@ async function dateienImportieren(dateien) {
   if (!dateien.length) { melden('Keine PDF-Datei dabei.', true); return; }
   if (importLaeuft) { melden('Ein Import läuft noch.', true); return; }
   importLaeuft = true;
-  const ziel = ordner, fehler = [];
+  const ziel = ordner, fehler = [], schonDa = [];
   let ok = 0;
   try {
     for (const [i, d] of dateien.entries()) {
       melden(`Importiere ${i + 1}/${dateien.length}: ${d.name} …`);
       try { await importieren(d, ziel); ok++; }
-      catch (err) { fehler.push(err.message || String(err)); }
+      catch (err) { (err instanceof SchonDa ? schonDa : fehler).push(err.message || String(err)); }
       if (ziel === ordner) await zeichnen();
     }
   } finally { importLaeuft = false; }
   const text = ok ? `${zahl(ok, 'PDF', 'PDFs')} importiert.` : '';
-  melden([text, ...fehler].filter(Boolean).join(' '), fehler.length > 0);
+  melden([text, ...schonDa, ...fehler].filter(Boolean).join(' '), fehler.length > 0);
   if (ok) { await dauerhaftErbitten(); speicherAnzeigen(); }
 }
 

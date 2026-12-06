@@ -1,7 +1,10 @@
 // PDFs importieren: Original pruefen und ablegen (SHA-256, doppelte nur einmal), Seiten zaehlen, Vorschau der ersten
-// Seite. Bearbeitbare myNotes-PDFs (Anhang mynotes.json) werden spaeter hier zerlegt (Phase 4).
+// Seite. Dasselbe PDF zweimal in denselben Ordner gibt es nicht (in einen anderen schon: eigene Notizen je Klasse);
+// ein anderes PDF mit schon vergebenem Titel heisst "Titel (2)". Bearbeitbare myNotes-PDFs (Anhang mynotes.json)
+// werden spaeter hier zerlegt (Phase 4).
 import {oeffnen} from './pdf.js';
-import {dokumentAnlegen, neueId} from './speicher.js';
+import {dokumentAnlegen, dokumenteIn, neueId} from './speicher.js';
+import {freierTitel} from './namen.js';
 
 const VORSCHAU_BREITE = 480;   // px; Kachel ~ 260 px breit, auf dem iPad doppelt dicht
 
@@ -31,11 +34,17 @@ async function vorschau(doc) {
 
 const titelAus = name => name.replace(/\.pdf$/i, '').trim() || 'Ohne Titel';
 
-// Eine Datei (File) in den Ordner (id | null) importieren. -> Dokument; Fehler mit lesbarer Meldung
+// Schon im Ordner (dasselbe PDF): kein Fehler im eigentlichen Sinn, die Meldung ist nur ein Hinweis
+export class SchonDa extends Error {}
+
+// Eine Datei (File) in den Ordner (id | null) importieren. -> Dokument; Fehler mit lesbarer Meldung (SchonDa: liegt
+// dort schon)
 export async function importieren(datei, ordner) {
   const daten = new Uint8Array(await datei.arrayBuffer());
   if (!istPdf(daten)) throw new Error(`${datei.name}: ist kein PDF.`);
-  const hash = await sha256(daten);
+  const hash = await sha256(daten), hier = await dokumenteIn(ordner);
+  const da = hier.find(d => d.quelle === hash);
+  if (da) throw new SchonDa(`${datei.name}: liegt hier schon${da.titel === titelAus(datei.name) ? '' : ` als „${da.titel}“`}.`);
   const aufgabe = oeffnen(daten);
   let doc;
   try { doc = await aufgabe.promise; }
@@ -46,7 +55,8 @@ export async function importieren(datei, ordner) {
   }
   try {
     const n = doc.numPages, jetzt = Date.now();
-    const dok = {id: neueId(), titel: titelAus(datei.name), ordner, erstellt: jetzt, geaendert: jetzt, quelle: hash,
+    const titel = freierTitel(titelAus(datei.name), hier.map(d => d.titel));
+    const dok = {id: neueId(), titel, ordner, erstellt: jetzt, geaendert: jetzt, quelle: hash, bytes: daten.byteLength,
       seiten: Array.from({length: n}, (_, index) => ({id: neueId(), art: 'quelle', index})),
       vorschau: await vorschau(doc), gesichert: null};
     try { await dokumentAnlegen(dok, daten.buffer); }

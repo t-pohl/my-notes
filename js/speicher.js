@@ -3,7 +3,8 @@
 // Binaeres als ArrayBuffer, nie als Blob: WebKit kann Blobs in fluechtigen Sitzungen (privates Surfen, Playwright)
 // nicht ablegen ("Error preparing Blob/File data to be stored in object store").
 //   ordner     {id, name, eltern (id | null = oberste Ebene), erstellt}
-//   dokumente  {id, titel, ordner (id | null), erstellt, geaendert, quelle (SHA-256 des Originals),
+//   dokumente  {id, titel (je Ordner eindeutig), ordner (id | null), erstellt, geaendert,
+//               quelle (SHA-256 des Originals), bytes (Groesse des Originals),
 //               seiten: [{id, art: 'quelle', index} | {id, art: 'neu', vorlage: 'kariert', w, h}],
 //               vorschau (ArrayBuffer, JPEG der ersten Seite),
 //               gesichert (Zeit der letzten NAS-Sicherung | null)}
@@ -131,3 +132,23 @@ export async function dokumentLoeschen(id) {
 }
 export const originalHolen = hash => tx('originale', 'readonly', t => erledigt(t.objectStore('originale').get(hash)));
 export const originaleZahl = () => tx('originale', 'readonly', t => erledigt(t.objectStore('originale').count()));
+
+// Was myNotes belegt (Originale je einmal, Vorschauen), in Bytes. Nicht navigator.storage.estimate(): Browser geben
+// geloeschten Platz erst spaeter frei (Chromium und Safari raeumen ihre Datenbankdateien verzoegert auf), die Zahl
+// wuerde nach dem Loeschen nicht kleiner. Dokumente von vor dem Feld bytes werden einmal nachgemessen.
+export async function belegung() {
+  const doks = await dokumenteAlle(), originale = new Map();
+  let summe = 0;
+  for (const d of doks) {
+    summe += d.vorschau ? d.vorschau.byteLength : 0;
+    if (!originale.has(d.quelle) || originale.get(d.quelle) === undefined) originale.set(d.quelle, d.bytes);
+  }
+  for (const [hash, bytes] of originale) {
+    if (bytes !== undefined) { summe += bytes; continue; }
+    const o = await originalHolen(hash);
+    const n = o ? o.byteLength : 0;
+    summe += n;
+    for (const d of doks) if (d.quelle === hash && d.bytes === undefined) await dokumentAendern(d.id, {bytes: n});
+  }
+  return summe;
+}
