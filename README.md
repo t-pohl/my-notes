@@ -1,10 +1,12 @@
 # myNotes
 
-Web-App fuer das iPad: PDFs importieren, in Ordnern ablegen, mit Stift, Textmarker, Lasso und Lineal bearbeiten
-(offline) und wieder als PDF exportieren. Adresse: https://t-pohl.github.io/my-notes/
+PDFs importieren, mit Stift und Textmarker bearbeiten, als PDF exportieren – auch offline, als App auf dem iPad.
 
-In Arbeit. Dieses Repo enthaelt nur die veroeffentlichten Dateien; Quellen, Werkzeug und Tests liegen im
-privaten Repo `schule` (`mynotes/`). Zurzeit liegt hier nur ein technischer Test (`spike/`).
+**https://t-pohl.github.io/my-notes/**
 
-Bibliotheken: pdf.js (Apache-2.0, `vendor/pdfjs/`), @cantoo/pdf-lib (MIT, `vendor/pdf-lib/`); Herkunft in
-`vendor/*/QUELLE.md`.
+Dieses Repo ist nur das Ziel: Alles hier erzeugt `mynotes bauen` aus dem Repo schule
+(`mynotes/`, `tinte/`, `websiten/gemeinsam/`). Nie hier von Hand ändern – `mynotes pruefen` meldet das, und
+`mynotes veroeffentlichen` bricht dann ab.
+
+Bibliotheken: pdf.js (Apache-2.0, `vendor/pdfjs/`) und @cantoo/pdf-lib (MIT, `vendor/pdf-lib/`), unverändert;
+Herkunft und Prüfsummen in `vendor/*/QUELLE.md`.

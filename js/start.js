@@ -1,0 +1,328 @@
+// Startseite von myNotes: Ordner und Dokumente als Kacheln (Aussehen aus stil.css wie die Schul-Websites),
+// Krumenpfad, "+ Ordner", "PDF importieren" (auch per Ziehen), je Kachel ein Menue: Umbenennen, Verschieben, Loeschen.
+// Routen (Hash): #/ oberste Ebene, #/ordner/<id>, #/dok/<id> (Editor, folgt).
+import * as S from './speicher.js';
+import {importieren} from './import.js';
+import {speicherStand, dauerhaftErbitten} from './offline.js';
+
+const $ = sel => document.querySelector(sel);
+const kacheln = $('.kacheln'), krumen = $('.krumen'), titel = $('.ordner-titel'), leer = $('.leer');
+const meldungZeile = $('.start-meldung'), speicherZeile = $('.speicher-status');
+const WURZEL = 'Meine Notizen', NAME_MAX = 120, SICHER_MS = 4000;
+const sortierer = new Intl.Collator('de', {numeric: true, sensitivity: 'base'});
+let ordner = null;            // aktueller Ordner (id) oder null
+let zeichnung = 0;            // laufende Nummer: nur die juengste Darstellung schreibt ins DOM
+let bildUrls = [];            // Vorschau-URLs der gezeigten Kacheln (beim Neuzeichnen freigeben)
+
+const e = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const zahl = (n, eins, mehr) => `${n} ${n === 1 ? eins : mehr}`;
+const datum = ms => new Date(ms).toLocaleDateString('de-DE', {day: '2-digit', month: '2-digit', year: 'numeric'});
+
+/* ------------------------------------------------------------ Routen */
+
+function route() {
+  const teile = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
+  if (teile[0] === 'ordner' && teile[1]) return {art: 'ordner', id: teile[1]};
+  if (teile[0] === 'dok' && teile[1]) return {art: 'dok', id: teile[1]};
+  return {art: 'ordner', id: null};
+}
+const ordnerHref = id => (id ? `#/ordner/${encodeURIComponent(id)}` : '#/');
+
+async function folgen() {
+  const r = route();
+  if (r.art === 'dok') {
+    const d = await S.dokumentHolen(r.id).catch(() => null);
+    melden(d ? `„${d.titel}“: Bearbeiten kommt mit dem Editor.` : 'Dieses Dokument gibt es nicht mehr.');
+    history.replaceState(null, '', ordnerHref(d ? d.ordner : ordner));
+    r.id = d ? d.ordner : ordner;
+  }
+  ordner = r.id;
+  await zeichnen();
+}
+
+/* ------------------------------------------------------------ Darstellung */
+
+async function zeichnen() {
+  const nr = ++zeichnung;
+  const [alle, doks] = await Promise.all([S.ordnerAlle(), S.dokumenteAlle()]);
+  if (nr !== zeichnung) return;
+  const hier = ordner && alle.find(o => o.id === ordner);
+  if (ordner && !hier) {                    // geloescht oder alter Link
+    history.replaceState(null, '', '#/');
+    ordner = null;
+    return zeichnen();
+  }
+  // Krumen: Meine Notizen > ... > aktueller Ordner
+  const pfad = [];
+  for (let o = hier; o; o = alle.find(x => x.id === o.eltern)) pfad.unshift(o);
+  krumen.innerHTML = pfad.length ? [`<a href="#/">${WURZEL}</a>`, ...pfad.slice(0, -1).map(o =>
+    `<a href="${ordnerHref(o.id)}">${e(o.name)}</a>`), `<span>${e(hier.name)}</span>`].join(' <span class="trenner">›</span> ') : '';
+  krumen.hidden = !pfad.length;
+  titel.textContent = hier ? hier.name : WURZEL;
+  document.title = hier ? `${hier.name} · myNotes` : 'myNotes';
+
+  const unter = alle.filter(o => o.eltern === ordner).sort((a, b) => sortierer.compare(a.name, b.name));
+  const dokHier = doks.filter(d => d.ordner === ordner).sort((a, b) => sortierer.compare(a.titel, b.titel));
+  bildUrls.forEach(u => URL.revokeObjectURL(u));
+  bildUrls = [];
+  const html = [];
+  for (const o of unter) {
+    const nO = alle.filter(x => x.eltern === o.id).length, nD = doks.filter(d => d.ordner === o.id).length;
+    const sub = [nO && zahl(nO, 'Ordner', 'Ordner'), zahl(nD, 'Dokument', 'Dokumente')].filter(Boolean).join(' · ');
+    html.push(huelle('ordner', o.id, o.name, `<a class="stufen-kachel ordner-kachel" href="${ordnerHref(o.id)}">
+        <span class="stufen-kachel-titel">${e(o.name)}</span><span class="stufen-kachel-sub">${sub}</span></a>`));
+  }
+  for (const d of dokHier) {
+    const url = d.vorschau ? URL.createObjectURL(new Blob([d.vorschau], {type: 'image/jpeg'})) : '';
+    if (url) bildUrls.push(url);
+    html.push(huelle('dok', d.id, d.titel, `<a class="feld-kachel dok-kachel" href="#/dok/${encodeURIComponent(d.id)}">
+        <span class="dok-vorschau"${url ? ` style="background-image: url('${url}')"` : ''}></span>
+        <span class="dok-text"><span class="feld-kachel-titel">${e(d.titel)}</span>
+        <span class="feld-kachel-text">${zahl(d.seiten.length, 'Seite', 'Seiten')} · ${datum(d.geaendert)}</span></span></a>`));
+  }
+  kacheln.innerHTML = html.join('\n');
+  leer.hidden = html.length > 0;
+}
+
+function huelle(art, id, name, kachel) {
+  return `<div class="kachel-huelle" data-art="${art}" data-id="${e(id)}">${kachel}
+      <button type="button" class="kachel-menue-knopf" aria-haspopup="true" aria-expanded="false"
+        aria-label="Optionen für „${e(name)}“">⋯</button>
+      <div class="kachel-menue" role="menu" hidden>
+        <button type="button" role="menuitem" class="umbenennen">Umbenennen</button>
+        <button type="button" role="menuitem" class="verschieben">Verschieben …</button>
+        <button type="button" role="menuitem" class="loeschen">Löschen</button>
+      </div></div>`;
+}
+
+function melden(text, fehler = false) {
+  meldungZeile.hidden = !text;
+  meldungZeile.textContent = text || '';
+  meldungZeile.classList.toggle('fehler', fehler);
+}
+
+async function speicherAnzeigen() {
+  const s = await speicherStand(), mb = b => (b / 1e6).toLocaleString('de-DE', {maximumFractionDigits: 0});
+  const teile = [s.dauerhaft === true ? 'Speicher dauerhaft ✓'
+    : s.dauerhaft === false ? 'Speicher nicht dauerhaft: Bei Platzmangel darf der Browser Dokumente löschen – wichtige als PDF exportieren.'
+      : ''];
+  if (s.belegt !== null) teile.push(`belegt ${mb(s.belegt)} MB`);
+  speicherZeile.textContent = teile.filter(Boolean).join(' · ');
+}
+
+/* ------------------------------------------------------------ Menue je Kachel */
+
+let offenesMenue = null;
+function menueZu() {
+  if (!offenesMenue) return;
+  offenesMenue.hidden = true;
+  offenesMenue.previousElementSibling.setAttribute('aria-expanded', 'false');
+  const l = offenesMenue.querySelector('.loeschen');
+  l.classList.remove('sicher');
+  l.textContent = 'Löschen';
+  offenesMenue = null;
+}
+
+kacheln.addEventListener('click', async ev => {
+  const h = ev.target.closest('.kachel-huelle');
+  if (!h) return;
+  const knopf = ev.target.closest('button');
+  if (!knopf) return;
+  const {art, id} = h.dataset, menue = h.querySelector('.kachel-menue');
+  if (knopf.classList.contains('kachel-menue-knopf')) {
+    const war = offenesMenue === menue;
+    menueZu();
+    if (!war) {
+      menue.hidden = false;
+      knopf.setAttribute('aria-expanded', 'true');
+      offenesMenue = menue;
+      menue.querySelector('button').focus();
+    }
+    return;
+  }
+  try {
+    if (knopf.classList.contains('umbenennen')) { menueZu(); await umbenennen(art, id); }
+    else if (knopf.classList.contains('verschieben')) { menueZu(); await verschieben(art, id); }
+    else if (knopf.classList.contains('loeschen')) await loeschen(art, id, knopf);
+  } catch (err) {
+    melden(err.message || String(err), true);
+  }
+});
+document.addEventListener('click', ev => {
+  if (offenesMenue && !ev.target.closest('.kachel-huelle .kachel-menue, .kachel-menue-knopf')) menueZu();
+});
+document.addEventListener('keydown', ev => { if (ev.key === 'Escape') menueZu(); });
+
+// Loeschen braucht zwei Tipps (erster: rot "Wirklich löschen?"), wie "Notizen löschen" bei den Websites
+async function loeschen(art, id, knopf) {
+  if (!knopf.classList.contains('sicher')) {
+    let text = 'Wirklich löschen?';
+    if (art === 'ordner') {
+      const [alle, doks] = await Promise.all([S.ordnerAlle(), S.dokumenteAlle()]);
+      const ids = [id, ...S.unterordner(alle, id).map(o => o.id)];
+      const n = doks.filter(d => ids.includes(d.ordner)).length;
+      if (n || ids.length > 1) text = `Mit Inhalt löschen (${zahl(n, 'Dokument', 'Dokumente')})?`;
+    }
+    knopf.classList.add('sicher');
+    knopf.textContent = text;
+    setTimeout(() => { if (knopf.isConnected && knopf.classList.contains('sicher')) { knopf.classList.remove('sicher'); knopf.textContent = 'Löschen'; } }, SICHER_MS);
+    return;
+  }
+  menueZu();
+  if (art === 'ordner') await S.ordnerLoeschen(id);
+  else await S.dokumentLoeschen(id);
+  melden('Gelöscht.');
+  await zeichnen();
+  speicherAnzeigen();
+}
+
+/* ------------------------------------------------------------ Dialoge (Name, Ordnerwahl) */
+
+// Kleines Fenster ueber der Seite. inhalt: HTML; aufbauen(fenster, schliessen) haengt die Knoepfe an.
+// -> Promise, das mit dem Wert aus schliessen(wert) erfuellt wird (Abbrechen, Escape, Tipp daneben: null)
+function fenster(inhalt, aufbauen) {
+  return new Promise(ok => {
+    const huelle = document.createElement('div');
+    huelle.className = 'ordner-wahl';
+    huelle.innerHTML = `<div role="dialog" aria-modal="true">${inhalt}</div>`;
+    const zu = wert => { huelle.remove(); document.removeEventListener('keydown', taste); ok(wert); };
+    const taste = ev => { if (ev.key === 'Escape') zu(null); };
+    huelle.addEventListener('click', ev => { if (ev.target === huelle) zu(null); });
+    document.addEventListener('keydown', taste);
+    document.body.appendChild(huelle);
+    aufbauen(huelle.firstElementChild, zu);
+  });
+}
+
+// Name erfragen; pruefen(name) (async) wirft bei unzulaessigem Namen: Meldung im Fenster, es bleibt offen
+function nameFragen(ueberschrift, wert, knopf, pruefen = async () => {}) {
+  return fenster(`<h2>${e(ueberschrift)}</h2><form class="name-form"><input class="name-feld" type="text"
+      maxlength="${NAME_MAX}" required value="${e(wert)}" autocomplete="off" enterkeyhint="done">
+      <p class="name-fehler" role="alert" hidden></p>
+      <div class="fenster-knoepfe"><button type="button" class="knopf abbrechen">Abbrechen</button>
+      <button type="submit" class="knopf knopf-haupt">${e(knopf)}</button></div></form>`, (f, zu) => {
+    const feld = f.querySelector('.name-feld'), fehler = f.querySelector('.name-fehler');
+    f.querySelector('.abbrechen').addEventListener('click', () => zu(null));
+    feld.addEventListener('input', () => { fehler.hidden = true; });
+    f.querySelector('form').addEventListener('submit', async ev => {
+      ev.preventDefault();
+      const name = feld.value.trim();
+      if (!name) return;
+      try { await pruefen(name); zu(name); }
+      catch (err) { fehler.textContent = err.message || String(err); fehler.hidden = false; feld.focus(); }
+    });
+    feld.focus();
+    feld.select();
+  });
+}
+
+async function nameFrei(name, eltern, ausser = null) {
+  const gleich = (await S.ordnerAlle()).find(o => o.eltern === eltern && o.id !== ausser
+    && sortierer.compare(o.name, name) === 0);
+  if (gleich) throw new Error(`Einen Ordner „${gleich.name}“ gibt es hier schon.`);
+}
+
+async function neuerOrdner() {
+  const hier = ordner;
+  const name = await nameFragen('Neuer Ordner', '', 'Anlegen', n => nameFrei(n, hier));
+  if (!name) return;
+  await S.ordnerAnlegen(name, hier);
+  melden('');
+  await zeichnen();
+}
+
+async function umbenennen(art, id) {
+  const ding = art === 'ordner' ? await S.ordnerHolen(id) : await S.dokumentHolen(id);
+  if (!ding) return zeichnen();
+  const alt = art === 'ordner' ? ding.name : ding.titel;
+  const name = await nameFragen(art === 'ordner' ? 'Ordner umbenennen' : 'Dokument umbenennen', alt, 'Umbenennen',
+    n => (art === 'ordner' ? nameFrei(n, ding.eltern, id) : Promise.resolve()));
+  if (!name || name === alt) return;
+  if (art === 'ordner') await S.ordnerAendern(id, {name});
+  else await S.dokumentAendern(id, {titel: name});
+  melden('');
+  await zeichnen();
+}
+
+// Ordnerbaum zum Verschieben; ein Ordner kann nicht in sich selbst oder einen seiner Unterordner
+async function verschieben(art, id) {
+  const alle = await S.ordnerAlle(), ding = art === 'ordner' ? alle.find(o => o.id === id) : await S.dokumentHolen(id);
+  if (!ding) return zeichnen();
+  const jetzt = art === 'ordner' ? ding.eltern : ding.ordner;
+  const gesperrt = new Set(art === 'ordner' ? [id, ...S.unterordner(alle, id).map(o => o.id)] : []);
+  const zeilen = [];
+  const ast = (eltern, tiefe) => {
+    for (const o of alle.filter(x => x.eltern === eltern).sort((a, b) => sortierer.compare(a.name, b.name))) {
+      zeilen.push({id: o.id, name: o.name, tiefe});
+      ast(o.id, tiefe + 1);
+    }
+  };
+  ast(null, 1);
+  const liste = [{id: null, name: WURZEL, tiefe: 0}, ...zeilen].map(z => `<li><button type="button" data-ziel="${e(z.id ?? '')}"
+      style="padding-left: ${.6 + z.tiefe * 1.2}rem"${z.id === jetzt || gesperrt.has(z.id) ? ' disabled' : ''}>📁 ${e(z.name)}</button></li>`);
+  const name = art === 'ordner' ? ding.name : ding.titel;
+  const ziel = await fenster(`<h2>„${e(name)}“ verschieben nach</h2><ul>${liste.join('')}</ul>
+      <div class="fenster-knoepfe"><button type="button" class="knopf abbrechen">Abbrechen</button></div>`, (f, zu) => {
+    f.querySelector('.abbrechen').addEventListener('click', () => zu(null));
+    for (const b of f.querySelectorAll('[data-ziel]')) b.addEventListener('click', () => zu({id: b.dataset.ziel || null}));
+  });
+  if (!ziel) return;
+  if (art === 'ordner') {
+    await nameFrei(ding.name, ziel.id, id);
+    await S.ordnerAendern(id, {eltern: ziel.id});
+  } else await S.dokumentAendern(id, {ordner: ziel.id});
+  melden(`„${name}“ verschoben nach „${ziel.id ? alle.find(o => o.id === ziel.id).name : WURZEL}“.`);
+  await zeichnen();
+}
+
+/* ------------------------------------------------------------ Import (Knopf und Ziehen) */
+
+let importLaeuft = false;
+async function dateienImportieren(dateien) {
+  dateien = [...dateien].filter(d => /\.pdf$/i.test(d.name) || d.type === 'application/pdf');
+  if (!dateien.length) { melden('Keine PDF-Datei dabei.', true); return; }
+  if (importLaeuft) { melden('Ein Import läuft noch.', true); return; }
+  importLaeuft = true;
+  const ziel = ordner, fehler = [];
+  let ok = 0;
+  try {
+    for (const [i, d] of dateien.entries()) {
+      melden(`Importiere ${i + 1}/${dateien.length}: ${d.name} …`);
+      try { await importieren(d, ziel); ok++; }
+      catch (err) { fehler.push(err.message || String(err)); }
+      if (ziel === ordner) await zeichnen();
+    }
+  } finally { importLaeuft = false; }
+  const text = ok ? `${zahl(ok, 'PDF', 'PDFs')} importiert.` : '';
+  melden([text, ...fehler].filter(Boolean).join(' '), fehler.length > 0);
+  if (ok) { await dauerhaftErbitten(); speicherAnzeigen(); }
+}
+
+const eingabe = $('.importieren input');
+eingabe.addEventListener('change', () => {
+  const dateien = [...eingabe.files];
+  eingabe.value = '';                      // dieselbe Datei gleich noch einmal waehlbar
+  if (dateien.length) dateienImportieren(dateien);
+});
+
+const hinweis = $('.ziehen-hinweis');
+let ziehTiefe = 0;
+const mitDateien = ev => ev.dataTransfer && [...ev.dataTransfer.types].includes('Files');
+document.addEventListener('dragenter', ev => { if (mitDateien(ev)) { ziehTiefe++; hinweis.hidden = false; } });
+document.addEventListener('dragleave', ev => { if (mitDateien(ev) && --ziehTiefe <= 0) { ziehTiefe = 0; hinweis.hidden = true; } });
+document.addEventListener('dragover', ev => { if (mitDateien(ev)) ev.preventDefault(); });
+document.addEventListener('drop', ev => {
+  if (!mitDateien(ev)) return;
+  ev.preventDefault();
+  ziehTiefe = 0;
+  hinweis.hidden = true;
+  dateienImportieren(ev.dataTransfer.files);
+});
+
+/* ------------------------------------------------------------ Start */
+
+$('.neuer-ordner').addEventListener('click', () => neuerOrdner().catch(err => melden(err.message || String(err), true)));
+addEventListener('hashchange', () => { melden(''); folgen(); });
+addEventListener('pageshow', ev => { if (ev.persisted) zeichnen(); });
+folgen().catch(err => melden(`Die Ablage lässt sich nicht öffnen: ${err.message || err}`, true));
+speicherAnzeigen();

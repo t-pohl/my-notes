@@ -1,0 +1,74 @@
+/* myNotes: Startseite (Ordner und Dokumente als Kacheln). Grundaussehen aus stil.css (websiten/gemeinsam, wie die
+   Schul-Websites); hier nur, was die App dazu braucht. */
+.leiste { padding-top: max(.8rem, env(safe-area-inset-top)); }
+.start-knoepfe { display: flex; flex-wrap: wrap; gap: .6rem; margin: .6rem 0 1.2rem; }
+.knopf { display: inline-flex; align-items: center; gap: .4rem; border: 1px solid #cbd5e1; background: #fff; color: #1e3348;
+  font: 600 1rem/1.2 inherit; font-family: inherit; padding: .55rem 1rem; border-radius: 999px; cursor: pointer;
+  -webkit-user-select: none; user-select: none; }
+.knopf:hover { background: #eef2f5; }
+.knopf-haupt { background: #135e66; border-color: #135e66; color: #fff; }
+.knopf-haupt:hover { background: #0f4d54; }
+.importieren input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.knopf:focus-visible, .importieren:focus-within { outline: 3px solid #4fe0dc; outline-offset: 2px; }
+.start-meldung { margin: -.4rem 0 1rem; color: #0f5132; }
+.start-meldung.fehler { color: #b91c1c; }
+.leer { color: #64748b; }
+
+/* Kacheln: Ordner wie die Stufen-Kacheln, Dokumente mit Vorschau der ersten Seite */
+.kachel-huelle > .stufen-kachel, .kachel-huelle > .feld-kachel { flex: 1; }
+.dok-kachel { background: #fff; color: #1e293b; padding: 0; overflow: hidden; display: flex; flex-direction: column;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, .18); }
+.dok-vorschau { flex: none; height: 180px; background: #e2e8f0 center top / cover no-repeat; border-bottom: 1px solid #e2e8f0; }
+.dok-text { padding: .7rem .9rem .9rem; display: flex; flex-direction: column; gap: .15rem; }
+.dok-kachel .feld-kachel-titel { font-size: 1.05rem; overflow-wrap: anywhere; }
+.dok-kachel .feld-kachel-text { color: #64748b; }
+.kachel-menue-knopf { position: absolute; top: .5rem; right: .5rem; width: 2.2rem; height: 2.2rem; border: 0; border-radius: 50%;
+  background: rgba(255, 255, 255, .85); color: #1e3348; font: 700 1.2rem/1 inherit; cursor: pointer; z-index: 2;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, .25); }
+.kachel-menue-knopf:hover { background: #fff; }
+.kachel-menue { position: absolute; top: 3rem; right: .5rem; z-index: 5; display: flex; flex-direction: column; min-width: 12rem;
+  background: #fff; border-radius: 12px; padding: .3rem; box-shadow: 0 10px 30px rgba(15, 23, 42, .3); }
+.kachel-menue[hidden] { display: none; }
+.kachel-menue button { border: 0; background: transparent; text-align: left; font: 600 .95rem/1.2 inherit; font-family: inherit;
+  padding: .6rem .8rem; border-radius: 8px; color: #1e3348; cursor: pointer; }
+.kachel-menue button:hover { background: #eef2f5; }
+.kachel-menue .loeschen { color: #b91c1c; }
+.kachel-menue .loeschen.sicher { background: #dc2626; color: #fff; }
+
+/* Verschieben: Liste der Ordner */
+.ordner-wahl { position: fixed; inset: 0; z-index: 50; background: rgba(15, 23, 42, .35); display: flex; align-items: center;
+  justify-content: center; padding: 1rem; }
+.ordner-wahl[hidden] { display: none; }
+.ordner-wahl > div { background: #fff; border-radius: 14px; padding: 1rem; width: min(26rem, 100%); max-height: 80vh; overflow: auto;
+  box-shadow: 0 10px 30px rgba(15, 23, 42, .3); }
+.ordner-wahl h2 { font-size: 1.1rem; margin-bottom: .6rem; }
+.ordner-wahl ul { list-style: none; margin: 0 0 .8rem; padding: 0; }
+.ordner-wahl li button { width: 100%; text-align: left; border: 0; background: transparent; padding: .5rem .6rem;
+  border-radius: 8px; font: 600 1rem/1.2 inherit; font-family: inherit; color: #1e3348; cursor: pointer; }
+.ordner-wahl li button:hover:not(:disabled) { background: #eef2f5; }
+.ordner-wahl li button:disabled { color: #94a3b8; cursor: default; }
+
+.einstellungen { margin-top: 2.5rem; border-top: 1px solid #dbe2ea; padding-top: 1rem; color: #475569; font-size: .92rem; }
+.speicher-status { margin: .3rem 0; }
+.ziehen-hinweis { position: fixed; inset: .8rem; z-index: 60; border: 3px dashed #135e66; border-radius: 18px;
+  background: rgba(247, 248, 250, .92); display: flex; align-items: center; justify-content: center;
+  font: 700 1.4rem/1.3 inherit; color: #135e66; pointer-events: none; }
+.ziehen-hinweis[hidden] { display: none; }
+
+/* Hinweis "Neue Version · Neu laden" (js/offline.js), wie bei den Websites (websiten/gemeinsam/offline.js) */
+.offline-pille { position: fixed; left: 50%; bottom: max(1rem, env(safe-area-inset-bottom)); transform: translateX(-50%);
+  z-index: 2147483000; display: flex; align-items: center; gap: .6rem; padding: .45rem .5rem .45rem 1rem;
+  background: #1b1f24; color: #fff; border-radius: 999px; box-shadow: 0 6px 20px rgba(0,0,0,.3);
+  font: 600 .95rem/1.2 'Segoe UI', system-ui, sans-serif; }
+.offline-pille button { border: 0; cursor: pointer; font: inherit; border-radius: 999px; }
+.offline-pille-laden { background: #4fe0dc; color: #1b1f24; padding: .4rem .9rem; }
+.offline-pille-zu { background: transparent; color: #c3ccd4; padding: .4rem .6rem; }
+
+/* Fenster fuer Namen (Ordner, Umbenennen) */
+.name-feld { width: 100%; font: inherit; font-size: 1.05rem; padding: .55rem .7rem; border: 1px solid #cbd5e1; border-radius: 10px;
+  margin-bottom: .9rem; }
+.name-feld:focus { outline: 3px solid #4fe0dc; outline-offset: 1px; border-color: #135e66; }
+.name-fehler { color: #b91c1c; margin: -.5rem 0 .8rem; font-size: .92rem; }
+.name-fehler[hidden] { display: none; }
+.fenster-knoepfe { display: flex; justify-content: flex-end; gap: .5rem; }
+.krumen[hidden] { display: none; }

@@ -1,8 +1,50 @@
 <!DOCTYPE html>
-<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>myNotes</title></head>
-<body style="font: 16px system-ui, sans-serif; margin: 2rem">
-<h1>myNotes</h1>
-<p>PDFs importieren, mit dem Stift bearbeiten und wieder als PDF exportieren &ndash; in Arbeit.</p>
-<p>Zurzeit nur ein technischer Test: <a href="spike/">spike/</a></p>
-</body></html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>myNotes</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="myNotes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" sizes="180x180" href="images/apple-touch-icon.png">
+<link rel="icon" type="image/svg+xml" href="images/favicon.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="images/favicon-32.png">
+<link rel="stylesheet" href="stil.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="ansicht-start">
+  <header class="leiste"><a class="marke" href="#/"><span class="marke-name">myNotes</span><span class="marke-punkt">.</span></a></header>
+  <main>
+    <nav class="krumen" aria-label="Ordnerpfad"></nav>
+    <h1 class="ordner-titel">Meine Notizen</h1>
+    <div class="start-knoepfe">
+      <button type="button" class="knopf neuer-ordner">＋ Ordner</button>
+      <label class="knopf knopf-haupt importieren">PDF importieren<input type="file" accept="application/pdf,.pdf" multiple></label>
+    </div>
+    <p class="start-meldung" role="status" hidden></p>
+    <div class="kacheln"></div>
+    <p class="leer" hidden>Noch nichts hier. „PDF importieren“ oder PDFs hierher ziehen; mit „＋ Ordner“ ordnen.</p>
+    <section class="einstellungen" aria-label="Einstellungen">
+      <p class="offline-status" hidden></p>
+      <p class="speicher-status"></p>
+      <details class="app-einrichten">
+        <summary>Auf dem iPad als App einrichten (auch ohne Internet nutzbar)</summary>
+        <ol>
+          <li>Diese Seite in Safari öffnen.</li>
+          <li>Teilen-Knopf <span aria-hidden="true">(□↑)</span> → <b>Zum Home-Bildschirm</b> → <b>Als Web-App öffnen</b> eingeschaltet lassen → <b>Hinzufügen</b>.</li>
+          <li>Die App <b>„myNotes“</b> einmal mit Internet öffnen und warten, bis unten <b>„✓ Offline bereit“</b> steht.</li>
+        </ol>
+        <p>Deine PDFs und Notizen liegen nur auf diesem Gerät, in der App (Safari und die App speichern getrennt).
+          Wichtiges als PDF exportieren: Ein exportiertes PDF lässt sich wieder importieren und weiterbearbeiten.</p>
+      </details>
+    </section>
+  </main>
+</div>
+<div class="ziehen-hinweis" hidden>PDFs hier loslassen zum Importieren</div>
+<script type="module" src="js/start.js"></script>
+</body>
+</html>

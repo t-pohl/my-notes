@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="180" height="180" viewBox="0 0 180 180">
+  <defs>
+    <linearGradient id="grund" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1b1f24"/>
+      <stop offset=".6" stop-color="#1e3348"/>
+      <stop offset="1" stop-color="#135e66"/>
+    </linearGradient>
+    <pattern id="karo" width="10" height="10" patternUnits="userSpaceOnUse" x="38" y="30">
+      <path d="M10 0V10H0" fill="none" stroke="#c5d6e3" stroke-width="1"/>
+    </pattern>
+  </defs>
+  <!-- randlos, iOS rundet die Ecken selbst -->
+  <rect width="180" height="180" fill="url(#grund)"/>
+  <!-- Blatt mit Karo, leicht gedreht -->
+  <g transform="rotate(-4 90 92)">
+    <rect x="38" y="30" width="104" height="128" rx="4" fill="#000" fill-opacity=".25" transform="translate(3 4)"/>
+    <rect x="38" y="30" width="104" height="128" rx="4" fill="#fff"/>
+    <rect x="38" y="30" width="104" height="128" rx="4" fill="url(#karo)"/>
+    <!-- Textmarker -->
+    <rect x="50" y="56" width="70" height="14" rx="3" fill="#facc15" fill-opacity=".75"/>
+    <!-- Handschrift -->
+    <path d="M52 66 c6-10 10-10 12 0 s6 8 10-2 s6-8 9 0 s5 6 9-2 s6-6 10 2" fill="none" stroke="#1b1f24" stroke-width="3.2"
+      stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M52 92 c8-6 14-6 20 0 s12 4 18-2 s10-4 16 2" fill="none" stroke="#2563eb" stroke-width="3.2" stroke-linecap="round"/>
+    <path d="M52 114 h44" stroke="#dc2626" stroke-width="3.2" stroke-linecap="round"/>
+  </g>
+  <!-- Stift -->
+  <g transform="rotate(38 128 120)">
+    <rect x="121" y="58" width="14" height="70" rx="3" fill="#4fe0dc"/>
+    <rect x="121" y="58" width="14" height="12" rx="3" fill="#e2e8f0"/>
+    <path d="M121 128 L128 146 L135 128 Z" fill="#f4e3c3"/>
+    <path d="M126 141 L128 146 L130 141 Z" fill="#1b1f24"/>
+  </g>
+</svg>

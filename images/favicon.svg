@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+  <!-- vereinfachte Fassung von apple-touch-icon.svg fuer den Browser-Tab -->
+  <rect width="32" height="32" rx="6" fill="#1e3348"/>
+  <rect x="7" y="4" width="18" height="24" rx="1.5" fill="#fff"/>
+  <rect x="9" y="9" width="13" height="4" rx="1" fill="#facc15" fill-opacity=".8"/>
+  <path d="M10 12 c1.5-2.5 2.5-2.5 3 0 s1.5 2 2.5-.5 s1.5-2 2.5 0" fill="none" stroke="#1b1f24" stroke-width="1.3" stroke-linecap="round"/>
+  <path d="M10 18 c2-1.5 3.5-1.5 5 0 s3 1 4.5-.5" fill="none" stroke="#2563eb" stroke-width="1.3" stroke-linecap="round"/>
+  <path d="M10 22.5 h8" stroke="#dc2626" stroke-width="1.3" stroke-linecap="round"/>
+</svg>
