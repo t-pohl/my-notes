@@ -4,12 +4,13 @@
 // nicht ablegen ("Error preparing Blob/File data to be stored in object store").
 //   ordner     {id, name, eltern (id | null = oberste Ebene), erstellt}
 //   dokumente  {id, titel (je Ordner eindeutig), ordner (id | null), erstellt, geaendert,
-//               quelle (SHA-256 des Originals), bytes (Groesse des Originals),
+//               quelle (SHA-256 des Originals; null: leere Notiz ohne PDF, nur Plus-Seiten, "＋ Notiz"),
+//               bytes (Groesse des Originals, 0 ohne),
 //               datei? (nur nach dem Re-Import eines bearbeitbaren PDFs: SHA-256 der importierten Datei, quelle ist
 //                       dann das zerlegte Original; beides zaehlt als "liegt hier schon"),
 //               seiten: [{id, art: 'quelle', index, w, h} | {id, art: 'neu', vorlage: 'kariert', w, h}]
 //                       (w, h: Groesse der angezeigten Seite in pt, nach /Rotate; Reihenfolge = Reihenfolge im Dokument),
-//               vorschau (ArrayBuffer, JPEG der ersten Seite),
+//               vorschau (ArrayBuffer, JPEG der ersten Seite; null bei leeren Notizen: die Kachel zeigt Karo),
 //               gesichert (letzte NAS-Sicherung, sicherung.js: {zeit, stand: geaendert beim Hochladen,
 //                          ziel: Ordner und Titel als JSON} | null)}
 //   originale  SHA-256 -> ArrayBuffer des unveraenderten PDFs (dasselbe PDF zweimal importiert: nur einmal gespeichert)
@@ -141,7 +142,7 @@ export async function dokumentLoeschen(id) {
     const s = t.objectStore('dokumente'), d = await erledigt(s.get(id));
     if (!d) return;
     await erledigt(s.delete(id));
-    const andere = (await erledigt(s.getAll())).some(x => x.quelle === d.quelle);
+    const andere = !d.quelle || (await erledigt(s.getAll())).some(x => x.quelle === d.quelle);
     if (!andere) await erledigt(t.objectStore('originale').delete(d.quelle));
     await erledigt(t.objectStore('notizen').delete(IDBKeyRange.bound([id], [id, []])));
   }));
@@ -157,6 +158,7 @@ export async function belegung() {
   let summe = 0;
   for (const d of doks) {
     summe += d.vorschau ? d.vorschau.byteLength : 0;
+    if (!d.quelle) continue;                     // leere Notiz: kein Original
     if (!originale.has(d.quelle) || originale.get(d.quelle) === undefined) originale.set(d.quelle, d.bytes);
   }
   for (const [hash, bytes] of originale) {

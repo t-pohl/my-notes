@@ -9,7 +9,8 @@
 //   - Stiftstriche als kubische Kurven (TafelPdf.striche), unsichtbarer Text (GlyphLessFont, TafelPdf.text)
 // Plus-Seiten werden karierte Seiten (1 cm als Vektor wie .blatt-kariert), je beschriebene Seitenhoehe eine
 // PDF-Seite: max(1, ceil(groesstes y)).
-// Bearbeitbar (sobald eine Seite aus dem Original dabei ist): /MyNotesTinte [vor nach Ressourcen Inhalt] an jeder
+// Bearbeitbar (sobald eine Seite aus dem Original dabei ist, und immer bei leeren Notizen ohne Original, "＋ Notiz"):
+// /MyNotesTinte [vor nach Ressourcen Inhalt] an jeder
 // Seite (unsere beiden Stroeme und was vorher unter /Resources und /Contents stand) und der Anhang mynotes.json
 // {format, version, titel, seiten: [{art, index | vorlage, w, h, pdf: Zahl der PDF-Seiten, striche, texte, ocr?}]}
 // (ocr: erkannte Handschrift je Zeile wie in der Ablage, damit sie nach dem Re-Import nicht neu erkannt werden muss).
@@ -231,6 +232,7 @@ const notizenLaden = dokId => S.notizenVon(dokId);
 // Ausgabe-Dokument mit den Seiten des Originals (indizes, in dieser Reihenfolge) und sonst nichts; alle Seiten in
 // der Reihenfolge des Originals: das Original selbst (behaelt Lesezeichen, Formulare ...). -> {pdf, quellSeiten}
 async function grundlage(L, original, indizes, alle, bilder) {
+  if (!indizes.length) return {pdf: await L.PDFDocument.create(), quellSeiten: []};   // nur Plus-Seiten
   if (bilder) {
     const pdf = await L.PDFDocument.create();
     return {pdf, quellSeiten: await alsBilder(L, original, indizes, pdf)};
@@ -249,8 +251,8 @@ async function grundlage(L, original, indizes, alle, bilder) {
 // (texte [{s, x, y, w, h}]: erkannte Handschrift in Anteilen der Seite wie die Striche). -> {bytes, hinweis}
 export async function exportieren(dok, {nur = null, fortschritt = () => {}, notizen = null} = {}) {
   const L = await pdfLib();
-  const original = await S.originalHolen(dok.quelle);
-  if (!original) throw new Error('Das Original-PDF fehlt.');
+  const original = dok.quelle ? await S.originalHolen(dok.quelle) : null;      // leere Notiz: keins
+  if (dok.quelle && !original) throw new Error('Das Original-PDF fehlt.');
   notizen = notizen || await notizenLaden(dok.id);
   const eintraege = dok.seiten.filter(e => !nur || e.id === nur);
   if (!eintraege.length) throw new Error('Die Seite gibt es nicht mehr.');
@@ -276,7 +278,7 @@ async function erzeugen(L, dok, original, notizen, eintraege, indizes, alle, bil
     if (e.art === 'quelle') { ausgabe.push({seite: quellSeiten[q++], e, k: 0, n}); pos++; }
     else for (let k = 0; k < seitenZahl(e, n); k++) ausgabe.push({seite: pdf.insertPage(pos++, [e.w, e.h]), e, k, n});
   }
-  const bearbeitbar = indizes.length > 0, gemeinsam = {};
+  const bearbeitbar = indizes.length > 0 || !dok.quelle, gemeinsam = {};
   ausgabe.forEach(({seite, e, k, n}, i) => {
     if (i % 10 === 0) fortschritt(`PDF wird erstellt … Seite ${i + 1} von ${ausgabe.length}`);
     const g = geometrie(seite);
@@ -325,7 +327,8 @@ function aufraeumen(L, pdf) {
   for (const [ref] of ctx.enumerateIndirectObjects()) if (!gesehen.has(ref.tag)) ctx.delete(ref);
 }
 
-// Bearbeitbares myNotes-PDF zurueck in Original und Notizen. -> {original (Uint8Array), titel, seiten: [{art, index |
+// Bearbeitbares myNotes-PDF zurueck in Original und Notizen. -> {original (Uint8Array; null: leere Notiz, nur
+// Plus-Seiten), titel, seiten: [{art, index |
 // vorlage, w, h}], striche, texte, ocr: je Seite, ungeprueft} oder null (kein Anhang: normales PDF) oder {eingebrannt: true}
 // (Anhang da, aber das PDF passt nicht mehr dazu, oder eine neuere Fassung).
 export async function zerlegen(bytes) {
@@ -340,8 +343,7 @@ export async function zerlegen(bytes) {
   try { d = JSON.parse(new TextDecoder().decode(anhang.data)); } catch (_) { return nein; }
   if (!d || d.format !== FORMAT || d.version !== VERSION || !Array.isArray(d.seiten)
       || !d.seiten.every(s => Number.isInteger(s.pdf) && s.pdf > 0)
-      || d.seiten.reduce((n, s) => n + s.pdf, 0) !== pdf.getPageCount()
-      || !d.seiten.some(s => s.art === 'quelle')) return nein;
+      || d.seiten.reduce((n, s) => n + s.pdf, 0) !== pdf.getPageCount()) return nein;
   const ctx = pdf.context;
   // Derselbe Strom: dieselbe Referenz oder (Programme, die beim Neuschreiben Kopien anlegen) derselbe Inhalt
   const daten = r => {
@@ -369,10 +371,13 @@ export async function zerlegen(bytes) {
       node.delete(N(TINTE));
     }
   }
-  for (const k of weg.reverse()) pdf.removePage(k);
-  pdf.detach(ANHANG);
-  aufraeumen(L, pdf);
-  return {original: await pdf.save({updateFieldAppearances: false}), titel: d.titel,
+  const ohneOriginal = !d.seiten.some(s => s.art === 'quelle');
+  if (!ohneOriginal) {
+    for (const k of weg.reverse()) pdf.removePage(k);
+    pdf.detach(ANHANG);
+    aufraeumen(L, pdf);
+  }
+  return {original: ohneOriginal ? null : await pdf.save({updateFieldAppearances: false}), titel: d.titel,
     seiten: d.seiten.map(s => (s.art === 'quelle' ? {art: 'quelle', index: s.index, w: s.w, h: s.h}
       : {art: 'neu', vorlage: s.vorlage || 'kariert', w: s.w, h: s.h})),
     striche: d.seiten.map(s => s.striche || []), texte: d.seiten.map(s => s.texte || []), ocr: d.seiten.map(s => s.ocr)};

@@ -1,16 +1,18 @@
 // Startseite von myNotes: Ordner und Dokumente als Kacheln (Aussehen aus stil.css wie die Schul-Websites),
-// Krumenpfad, "+ Ordner", "PDF importieren" (auch per Ziehen), je Kachel ein Menue: Umbenennen, Verschieben, Loeschen.
+// Krumenpfad, "+ Ordner", "+ Notiz" (leere karierte Notiz, A4 hoch), "PDF importieren" (auch per Ziehen), je Kachel ein Menue: Umbenennen, Verschieben, Loeschen.
 // Welche Ansicht gilt, entscheidet app.js (Routen); hier zeigen(ordner).
 import * as S from './speicher.js';
 import {importieren, SchonDa} from './import.js';
 import {speicherStand, dauerhaftErbitten} from './offline.js';
-import {sortierer, gleich} from './namen.js';
+import {sortierer, gleich, freierTitel} from './namen.js';
 import * as Sicherung from './sicherung.js';
+import {A4} from './seiten.js';
+import {mitStiftOeffnen} from './editor.js';
 
 const $ = sel => document.querySelector(sel);
 const kacheln = $('.kacheln'), krumen = $('.krumen'), titel = $('.ordner-titel'), leer = $('.leer');
 const meldungZeile = $('.start-meldung'), speicherZeile = $('.speicher-status');
-const WURZEL = 'Meine Notizen', NAME_MAX = 120, SICHER_MS = 4000;
+const WURZEL = 'Meine Notizen', NAME_MAX = 120, SICHER_MS = 4000, NOTIZ = 'Notiz';
 let ordner = null;            // aktueller Ordner (id) oder null
 let zeichnung = 0;            // laufende Nummer: nur die juengste Darstellung schreibt ins DOM
 let bildUrls = [];            // Vorschau-URLs der gezeigten Kacheln (beim Neuzeichnen freigeben)
@@ -79,7 +81,7 @@ async function zeichnen() {
     const url = d.vorschau ? URL.createObjectURL(new Blob([d.vorschau], {type: 'image/jpeg'})) : '';
     if (url) bildUrls.push(url);
     html.push(huelle('dok', d.id, d.titel, `<a class="feld-kachel dok-kachel" href="#/dok/${encodeURIComponent(d.id)}">
-        <span class="dok-vorschau"${url ? ` style="background-image: url('${url}')"` : ''}></span>
+        <span class="dok-vorschau${d.quelle ? '' : ' dok-vorschau-kariert'}"${url ? ` style="background-image: url('${url}')"` : ''}></span>
         <span class="dok-text"><span class="feld-kachel-titel">${e(d.titel)}</span>
         <span class="feld-kachel-text">${zahl(d.seiten.length, 'Seite', 'Seiten')} · ${datum(d.geaendert)}</span>
         ${markeHtml(d, alle)}</span></a>`));
@@ -261,6 +263,23 @@ async function neuerOrdner() {
   await zeichnen();
 }
 
+// Leere Notiz ohne PDF: eine karierte Seite A4 hoch (Plus-Seite, waechst nach unten), Name erfragt (vorbelegt
+// "Notiz", im Ordner frei), dann gleich im Editor mit Stift an
+async function neueNotiz() {
+  const hier = ordner;
+  const vorschlag = freierTitel(NOTIZ, (await S.dokumenteIn(hier)).map(d => d.titel));
+  const titel = await nameFragen('Neue Notiz', vorschlag, 'Anlegen', n => nameFrei('dok', n, hier));
+  if (!titel) return;
+  const jetzt = Date.now();
+  const dok = {id: S.neueId(), titel, ordner: hier, erstellt: jetzt, geaendert: jetzt, quelle: null, bytes: 0,
+    seiten: [{id: S.neueId(), art: 'neu', vorlage: 'kariert', w: A4.w, h: A4.h}], vorschau: null, gesichert: null};
+  await S.dokumentAnlegen(dok, null);
+  melden('');
+  mitStiftOeffnen(dok.id);
+  location.hash = `#/dok/${encodeURIComponent(dok.id)}`;
+  dauerhaftErbitten().catch(() => {});
+}
+
 async function umbenennen(art, id) {
   const ding = art === 'ordner' ? await S.ordnerHolen(id) : await S.dokumentHolen(id);
   if (!ding) return zeichnen();
@@ -356,3 +375,4 @@ document.addEventListener('drop', ev => {
 /* ------------------------------------------------------------ Start */
 
 $('.neuer-ordner').addEventListener('click', () => neuerOrdner().catch(err => melden(err.message || String(err), true)));
+$('.neue-notiz').addEventListener('click', () => neueNotiz().catch(err => melden(err.message || String(err), true)));

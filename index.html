@@ -26,12 +26,13 @@ if (/^#\/dok\//.test(location.hash)) document.documentElement.classList.add('im-
     <h1 class="ordner-titel">Meine Notizen</h1>
     <div class="start-knoepfe">
       <button type="button" class="knopf neuer-ordner">＋ Ordner</button>
+      <button type="button" class="knopf neue-notiz" title="Leere karierte Notiz (A4 hoch)">＋ Notiz</button>
       <label class="knopf knopf-haupt importieren">PDF importieren<input type="file" accept="application/pdf,.pdf" multiple></label>
       <a class="knopf letztes-dokument" hidden>Letztes Dokument <span class="letztes-titel"></span></a>
     </div>
     <p class="start-meldung" role="status" hidden></p>
     <div class="kacheln"></div>
-    <p class="leer" hidden>Noch nichts hier. „PDF importieren“ oder PDFs hierher ziehen; mit „＋ Ordner“ ordnen.</p>
+    <p class="leer" hidden>Noch nichts hier. „＋ Notiz“ für eine leere karierte Notiz, „PDF importieren“ oder PDFs hierher ziehen; mit „＋ Ordner“ ordnen.</p>
     <section class="einstellungen" aria-label="Einstellungen">
       <p class="offline-status" hidden></p>
       <p class="speicher-status"></p>

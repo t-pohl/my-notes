@@ -4,7 +4,8 @@
 // Bearbeitbare myNotes-PDFs (Anhang mynotes.json, export.js) werden zerlegt: Original ohne Tinte und Plus-Seiten,
 // die Striche wieder als Notizen (bearbeitbar). Passt das PDF nicht mehr zum Anhang (mit einem anderen Programm
 // veraendert), wird es normal importiert, die Tinte bleibt eingebrannt (Hinweis). Ob ein Anhang da ist, fragt pdf.js
-// (billig); pdf-lib wird nur dann geladen.
+// (billig); pdf-lib wird nur dann geladen. Ein Export einer leeren Notiz ("＋ Notiz", nur Plus-Seiten) wird wieder
+// eine leere Notiz ohne Original.
 import {oeffnen} from './pdf.js';
 import {dokumentAnlegen, dokumenteIn, neueId} from './speicher.js';
 import {freierTitel} from './namen.js';
@@ -115,7 +116,11 @@ export async function importieren(datei, ordner) {
     let original = daten, quelle = hash, titel = titelAus(datei.name), hinweis = '', z = null;
     if (await mitAnhang(doc)) {
       z = await zerlegen(daten).catch(err => { console.warn('Zerlegen fehlgeschlagen', err); return {eingebrannt: true}; });
-      if (z && !z.eingebrannt) {
+      if (z && !z.eingebrannt && !z.original) {          // leere Notiz: kein Original, nur Plus-Seiten
+        original = null; quelle = null;
+        titel = titel.replace(/\s+\d{4}-\d{2}-\d{2}$/, '') || titel;
+        hinweis = `${datei.name}: Notizen wieder bearbeitbar.`;
+      } else if (z && !z.eingebrannt) {
         const neu = await oeffnenLesbar(z.original, datei.name);
         if (neu.doc.numPages !== z.seiten.filter(s => s.art === 'quelle').length) { neu.aufgabe.destroy(); z = {eingebrannt: true}; }
         else {
@@ -145,9 +150,10 @@ export async function importieren(datei, ordner) {
         if (striche.length) notizen.push([e.id, {striche, ...(ocr.length ? {ocr, texte: textePruefen(z.texte[i])} : {})}]);
       }
     } else seiten = await seitenGroessen(doc, doc.numPages);
-    const dok = {id: neueId(), titel, ordner, erstellt: jetzt, geaendert: jetzt, quelle, bytes: original.byteLength,
-      ...(quelle !== hash ? {datei: hash} : {}), seiten, vorschau: await vorschau(doc), gesichert: null};
-    try { await dokumentAnlegen(dok, original.buffer.slice(original.byteOffset, original.byteOffset + original.byteLength), notizen); }
+    const dok = {id: neueId(), titel, ordner, erstellt: jetzt, geaendert: jetzt, quelle, bytes: original ? original.byteLength : 0,
+      ...(quelle !== hash ? {datei: hash} : {}), seiten, vorschau: original ? await vorschau(doc) : null, gesichert: null};
+    const puffer = original && original.buffer.slice(original.byteOffset, original.byteOffset + original.byteLength);
+    try { await dokumentAnlegen(dok, puffer, notizen); }
     catch (e) { throw new Error(`${datei.name}: lässt sich nicht speichern (${e && e.message || e}).`); }
     return {dok, hinweis};
   } finally { aufgabe.destroy(); }

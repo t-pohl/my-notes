@@ -27,6 +27,10 @@ html { -webkit-tap-highlight-color: transparent; }
 .dok-kachel { background: #fff; color: #1e293b; padding: 0; overflow: hidden; display: flex; flex-direction: column;
   box-shadow: 0 1px 4px rgba(15, 23, 42, .18); }
 .dok-vorschau { flex: none; height: 180px; background: #e2e8f0 center top / cover no-repeat; border-bottom: 1px solid #e2e8f0; }
+/* leere Notiz (ohne PDF, keine Vorschau): Karo wie die Plus-Seiten, etwa 1 cm bei Kachelbreite */
+.dok-vorschau-kariert { background-color: #fff; background-image:
+    repeating-linear-gradient(to right, #c5d6e3 0 1px, transparent 1px 12px),
+    repeating-linear-gradient(to bottom, #c5d6e3 0 1px, transparent 1px 12px); background-size: auto; }
 .dok-text { padding: .7rem .9rem .9rem; display: flex; flex-direction: column; gap: .15rem; }
 .dok-kachel .feld-kachel-titel { font-size: 1.05rem; overflow-wrap: anywhere; }
 .dok-kachel .feld-kachel-text { color: #64748b; }

@@ -1,16 +1,16 @@
 {
- "version": "deb9be92908ec12a",
+ "version": "3b635397ccf71458",
  "dateien": [
   {
    "url": "",
-   "hash": "e6d52c137bf734cb",
-   "bytes": 7093,
+   "hash": "f39fbdae04d5572b",
+   "bytes": 7252,
    "art": "seite"
   },
   {
    "url": "app.css",
-   "hash": "4981547f60fc774e",
-   "bytes": 12142,
+   "hash": "7fa910de928c0239",
+   "bytes": 12489,
    "art": "datei"
   },
   {
@@ -45,14 +45,14 @@
   },
   {
    "url": "js/editor.js",
-   "hash": "9fa4f464b658e5bf",
-   "bytes": 15947,
+   "hash": "f5b378338f84608f",
+   "bytes": 16432,
    "art": "datei"
   },
   {
    "url": "js/export.js",
-   "hash": "dbe73ffca8673df6",
-   "bytes": 20689,
+   "hash": "c3e2b328c5f264c3",
+   "bytes": 21039,
    "art": "datei"
   },
   {
@@ -63,8 +63,8 @@
   },
   {
    "url": "js/import.js",
-   "hash": "fa05bab295de3b27",
-   "bytes": 8038,
+   "hash": "0a4c12b40c9e34da",
+   "bytes": 8502,
    "art": "datei"
   },
   {
@@ -105,14 +105,14 @@
   },
   {
    "url": "js/speicher.js",
-   "hash": "8e7f2f054faf536e",
-   "bytes": 11966,
+   "hash": "4f653721b18ef2bd",
+   "bytes": 12189,
    "art": "datei"
   },
   {
    "url": "js/start.js",
-   "hash": "e1911a68d557c37d",
-   "bytes": 17991,
+   "hash": "3fcbf3f441460e3d",
+   "bytes": 19171,
    "art": "datei"
   },
   {

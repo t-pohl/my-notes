@@ -24,6 +24,7 @@ let aktiv = null;                 // aktiver Reiter
 let geladen = null;               // PDF des aktiven Reiters: {id, aufgabe, doc}
 let wahl = 0;                     // laufende Nummer: nur die juengste Aktivierung zeigt etwas
 let reiterLeiste = null, sitzungGelesen = null, verlassen = () => {};
+let stiftFuer = null;             // Dokument, das beim naechsten Zeigen mit Stift an aufgeht (neue Notiz)
 const reiterVon = new WeakMap();  // Seiten-Element -> Reiter
 const T = () => window.TafelStift, L = () => window.TafelLaser, SCHRIFT = () => window.TafelSchrift;
 const dokHref = (id, seite) => `#/dok/${encodeURIComponent(id)}${seite ? `/${seite + 1}` : ''}`;
@@ -162,7 +163,9 @@ async function aufbauen(r, doc) {
   });
 }
 
+// Leere Notiz ("＋ Notiz", nur Plus-Seiten): kein PDF, doc null
 async function pdfLaden(r) {
+  if (!r.dok.quelle) return {id: r.id, aufgabe: {destroy() {}}, doc: null};
   const daten = await S.originalHolen(r.dok.quelle);
   if (!daten) throw new Error('Das Original-PDF fehlt.');
   const aufgabe = oeffnen(new Uint8Array(daten));
@@ -192,6 +195,7 @@ async function aktivieren(r, n = r.seite, art = 'mitte') {
     if (meine !== wahl) return;
     Render.setzen(geladen.doc);
     Seiten.setzen(r.seiten, Math.min(n || 0, r.seiten.length - 1));
+    if (stiftFuer === r.id) { stiftFuer = null; if (sichtbar() && !T().an()) T().schalten(true); }
     melden('');
   } catch (err) {
     if (meine !== wahl) return;
@@ -297,6 +301,9 @@ export async function zeigen(id, n) {
   else { leisteZeichnen(); Render.zeichnen(); }
   return true;
 }
+
+// Neue leere Notiz (start.js): beim Oeffnen gleich mit Stift an, wie nach Plus
+export function mitStiftOeffnen(id) { stiftFuer = id; }
 
 // Zurueck zur Startseite: speichern, Stift und Laser aus, Editor ausblenden (Reiter bleiben offen)
 export async function ausblenden() {
