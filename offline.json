@@ -1,16 +1,16 @@
 {
- "version": "3b635397ccf71458",
+ "version": "ac1b936a7a5f9bb9",
  "dateien": [
   {
    "url": "",
-   "hash": "f39fbdae04d5572b",
-   "bytes": 7252,
+   "hash": "81ef0a17f4ad9aaf",
+   "bytes": 7296,
    "art": "seite"
   },
   {
    "url": "app.css",
-   "hash": "7fa910de928c0239",
-   "bytes": 12489,
+   "hash": "5260523a408f591b",
+   "bytes": 13463,
    "art": "datei"
   },
   {
@@ -68,6 +68,12 @@
    "art": "datei"
   },
   {
+   "url": "js/links.js",
+   "hash": "0861a83f43dd28d2",
+   "bytes": 5399,
+   "art": "datei"
+  },
+  {
    "url": "js/namen.js",
    "hash": "d49c0b49b48e98c1",
    "bytes": 668,
@@ -87,8 +93,8 @@
   },
   {
    "url": "js/render.js",
-   "hash": "a9478e0fcfc208f3",
-   "bytes": 6573,
+   "hash": "7f48fe3a61c9e9eb",
+   "bytes": 6785,
    "art": "datei"
   },
   {
@@ -146,6 +152,12 @@
    "art": "datei"
   },
   {
+   "url": "tinte/link.js",
+   "hash": "fbc93ee4055a5d67",
+   "bytes": 3078,
+   "art": "datei"
+  },
+  {
    "url": "tinte/pdf-tinte.js",
    "hash": "4c31a4f045555edc",
    "bytes": 5571,
@@ -177,8 +189,8 @@
   },
   {
    "url": "tinte/tinte.css",
-   "hash": "d1d7249e288301b5",
-   "bytes": 18798,
+   "hash": "a42f43feca950f05",
+   "bytes": 19074,
    "art": "datei"
   },
   {

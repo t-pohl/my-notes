@@ -4,8 +4,10 @@
 // Schaerfe beim Zoomen: Steht der Pinch-Zoom (oder das Scrollen) RUHE_MS still, zeichnet eine Detail-Flaeche nur den
 // sichtbaren Ausschnitt der Seite in devicePixelRatio x Zoom - so bleibt Text auch stark vergroessert scharf.
 // Gezeichnet wird in ein neues Canvas, das erst fertig das alte ersetzt (kein weisses Aufblitzen).
+// Beim ersten Zeichnen einer Seite legt links.js ihre Links darueber.
 import {pdfjs} from './pdf.js';
 import * as Seiten from './seiten.js';
+import * as Links from './links.js';
 
 const DECKEL = 12e6, RUHE_MS = 200, NACHBARN = 1;
 const vv = window.visualViewport;
@@ -62,6 +64,7 @@ async function seiteZeichnen(f, breite) {
   try {
     const seite = await dok.getPage(e.index + 1);
     if (dok !== pdf) return;
+    Links.setzen(f, seite, dok);                // einmal je Seite: Links des PDFs antippbar (links.js)
     task = seite.render({canvas: c, canvasContext: c.getContext('2d'), viewport: seite.getViewport({scale: s}),
       background: '#ffffff', annotationMode: pdfjs.AnnotationMode.ENABLE});
     task.soll = soll;

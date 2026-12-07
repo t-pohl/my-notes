@@ -128,6 +128,16 @@ html.im-editor .ansicht-editor { display: flex; flex-direction: column; height: 
 /* pointer-events: none - sonst sperrt TafelWischen das Blaettern auf dem Canvas (Simulationen ziehen dort) */
 .pdf-bild { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .pdf-detail { position: absolute; pointer-events: none; }
+/* Links des PDFs (js/links.js): unsichtbare Flaechen ueber dem Bild, an der Stelle des Links (Anteile der Seite).
+   Ueber dem scharfen Ausschnitt (pdf-detail) und unter Stift und Laser (deren Flaechen lassen einen Finger-Tipp
+   durch, tinte/link.js). Mit Maus: Hand und ein Hauch Blau beim Darueberfahren. */
+.pdf-links { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+.pdf-link { position: absolute; display: block; pointer-events: auto; cursor: pointer; border-radius: 2px;
+  -webkit-tap-highlight-color: rgba(37, 99, 235, .2); -webkit-touch-callout: default; }
+/* kleine Links (z. B. "Hilfe?" im Kopf eines ABs, 9 x 4 mm) treffen Finger schwer: Trefferflaeche 6 px groesser */
+.pdf-link::before { content: ""; position: absolute; inset: -6px; }
+.pdf-link:focus-visible { outline: 2px solid #2563eb; outline-offset: 1px; }
+@media (hover: hover) { .pdf-link:hover { background: rgba(37, 99, 235, .1); box-shadow: 0 0 0 1px rgba(37, 99, 235, .35); } }
 /* Plus-Seite: 1-cm-Kaestchen (--cm-zahl: Breite der Seite in cm, setzt seiten.js), je Seite ein Blatt (top und
    height setzt seiten.js); Muster ueber das ganze Blatt wie bei den Blatt-Folien der Tafelbilder (Safari rundet
    Kacheln von background-size auf ganze Geraetepixel) */

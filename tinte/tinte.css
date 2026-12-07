@@ -205,3 +205,6 @@ body.laser-an .folien-werkzeuge .folien-export { position: relative; z-index: 30
 .blatt-seitenende::after { right: .15rem; }
 .blatt-seitenende span { position: absolute; right: .2rem; bottom: 3px; font: 600 .62rem/1 'Segoe UI', system-ui, sans-serif;
   color: rgba(15, 61, 74, .55); letter-spacing: .02em; }
+/* --- Links (link.js): ein Finger-Tipp folgt ihnen auch bei Stift oder Laser an; der angetippte Link leuchtet kurz auf --- */
+.tafel-link-tipp { outline: 3px solid rgba(37, 99, 235, .55); outline-offset: 2px; background-color: rgba(37, 99, 235, .14);
+  border-radius: 3px; }
