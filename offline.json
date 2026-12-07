@@ -1,5 +1,5 @@
 {
- "version": "ac1b936a7a5f9bb9",
+ "version": "dfaa09c80b7c7c54",
  "dateien": [
   {
    "url": "",
@@ -9,8 +9,8 @@
   },
   {
    "url": "app.css",
-   "hash": "5260523a408f591b",
-   "bytes": 13463,
+   "hash": "1c96d64797fe2117",
+   "bytes": 14661,
    "art": "datei"
   },
   {
@@ -39,8 +39,14 @@
   },
   {
    "url": "js/app.js",
-   "hash": "5599465997cfed19",
-   "bytes": 2115,
+   "hash": "b8ec84f9e91424e7",
+   "bytes": 2429,
+   "art": "datei"
+  },
+  {
+   "url": "js/bilder.js",
+   "hash": "f1c3bf5c3585ead1",
+   "bytes": 9935,
    "art": "datei"
   },
   {
@@ -51,8 +57,8 @@
   },
   {
    "url": "js/export.js",
-   "hash": "c3e2b328c5f264c3",
-   "bytes": 21039,
+   "hash": "079beeca285eae71",
+   "bytes": 23465,
    "art": "datei"
   },
   {
@@ -63,8 +69,8 @@
   },
   {
    "url": "js/import.js",
-   "hash": "0a4c12b40c9e34da",
-   "bytes": 8502,
+   "hash": "fba392a1b95b4662",
+   "bytes": 9784,
    "art": "datei"
   },
   {
@@ -99,8 +105,8 @@
   },
   {
    "url": "js/seiten.js",
-   "hash": "9f193631b8d673cf",
-   "bytes": 6773,
+   "hash": "faf9f6cc69d4be95",
+   "bytes": 6952,
    "art": "datei"
   },
   {
@@ -111,8 +117,8 @@
   },
   {
    "url": "js/speicher.js",
-   "hash": "4f653721b18ef2bd",
-   "bytes": 12189,
+   "hash": "b69462e9a0be4506",
+   "bytes": 14380,
    "art": "datei"
   },
   {
@@ -159,8 +165,8 @@
   },
   {
    "url": "tinte/pdf-tinte.js",
-   "hash": "4c31a4f045555edc",
-   "bytes": 5571,
+   "hash": "adbb6d55a03b740b",
+   "bytes": 5651,
    "art": "datei"
   },
   {
@@ -177,20 +183,20 @@
   },
   {
    "url": "tinte/schrift.js",
-   "hash": "3178bbf0bb910745",
-   "bytes": 22013,
+   "hash": "900c05f2ad74452a",
+   "bytes": 22071,
    "art": "datei"
   },
   {
    "url": "tinte/stift.js",
-   "hash": "81a1292623fe4925",
-   "bytes": 80173,
+   "hash": "e4c1417456e12844",
+   "bytes": 88891,
    "art": "datei"
   },
   {
    "url": "tinte/tinte.css",
-   "hash": "a42f43feca950f05",
-   "bytes": 19074,
+   "hash": "4789ce07ef0a4a81",
+   "bytes": 20022,
    "art": "datei"
   },
   {

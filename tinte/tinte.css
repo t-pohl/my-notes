@@ -76,6 +76,8 @@ body.laser-an .folien-werkzeuge .folien-neu { position: relative; z-index: 3001;
 .stift-flaeche { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 50; pointer-events: none; }
 /* Textmarker: unter der Schrift, multipliziert mit der Folie -> durchscheinend, Text bleibt dunkel, Farben mischen sich */
 .marker-flaeche { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 49; pointer-events: none; mix-blend-mode: multiply; }
+/* Bilder (stift.js, myNotes "Bild einfügen"): unter Textmarker und Schrift */
+.bild-flaeche { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 48; pointer-events: none; }
 /* Lineal: ueber dem Textmarker, unter der Schrift (steht im DOM vor .stift-flaeche); Ereignisse kommen ueber die Stiftflaeche */
 .lineal-flaeche { position: absolute; left: 0; top: 0; z-index: 50; pointer-events: none; }   /* Lage und Groesse: stift.js (sichtbarer Ausschnitt) */
 .stift-flaeche.aktiv { pointer-events: auto; cursor: crosshair; touch-action: pan-x pan-y pinch-zoom; -webkit-user-select: none; user-select: none;
@@ -127,6 +129,13 @@ body.laser-an .folien-werkzeuge .folien-neu { position: relative; z-index: 3001;
 @media (hover: hover) { .auswahl-einfuegen:hover { background: #0f3d4a; } }
 .auswahl-einfuegen[hidden] { display: none; }
 .auswahl-trenner { align-self: stretch; width: 0; margin: .35rem .1rem; border-left: 1px solid #d5dee2; }
+.auswahl-leiste [hidden] { display: none; }   /* nur Bilder ausgewaehlt: ohne Farbe und Dicke */
+/* Griff zum Groesse-Aendern einer Auswahl mit Bild (rechte untere Ecke); Mitte = Ecke, gezoomt gleich gross */
+.auswahl-griff { position: absolute; z-index: 61; width: 1.6rem; height: 1.6rem; box-sizing: border-box; border-radius: 50%;
+  background: #fff; border: 3px solid #0f3d4a; box-shadow: 0 1px 5px rgba(15, 61, 74, .35); cursor: nwse-resize;
+  touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+.auswahl-griff::before { content: ""; position: absolute; inset: -.6rem; border-radius: 50%; }   /* groessere Trefferflaeche */
+.auswahl-griff[hidden] { display: none; }
 .auswahl-feld { padding: .55rem .7rem .7rem; border-radius: 14px; color: #0f3d4a; }
 .auswahl-titel { font: 600 .95rem/1.2 system-ui, sans-serif; text-align: center; margin-bottom: .55rem; }
 .auswahl-raster { display: flex; gap: .55rem; }

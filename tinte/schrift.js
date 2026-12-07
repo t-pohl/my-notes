@@ -69,7 +69,7 @@ window.TafelSchrift = (function () {
     const zs = [];
     let letzte = -1;
     liste.forEach((roh, i) => {
-      if (roh.marker || !roh.pkte.length) return;
+      if (roh.marker || roh.bild || !roh.pkte.length) return;   // Textmarker und Bilder sind keine Schrift
       const s = strich(roh, i, W, H);
       let best = null;
       zs.forEach((z, k) => {

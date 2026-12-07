@@ -6,14 +6,18 @@
 //     Seite, aus /Rotate und dem sichtbaren Kasten (CropBox geschnitten mit der MediaBox, wie pdf.js)
 //   - Textmarker je Farbe als Form-XObject mit /Group /Transparency, deckend in TafelStift.markerFarbe, gezeichnet
 //     mit /BM /Multiply - wie die Markerebenen am Bildschirm: gleiche Farbe deckt sich nicht ab, Farben mischen sich
+//   - eingefuegte Bilder (bilder.js) als Bild-XObjects unter Textmarker und Schrift, jedes Bild einmal im PDF
 //   - Stiftstriche als kubische Kurven (TafelPdf.striche), unsichtbarer Text (GlyphLessFont, TafelPdf.text)
 // Plus-Seiten werden karierte Seiten (1 cm als Vektor wie .blatt-kariert), je beschriebene Seitenhoehe eine
 // PDF-Seite: max(1, ceil(groesstes y)).
 // Bearbeitbar (sobald eine Seite aus dem Original dabei ist, und immer bei leeren Notizen ohne Original, "＋ Notiz"):
 // /MyNotesTinte [vor nach Ressourcen Inhalt] an jeder
 // Seite (unsere beiden Stroeme und was vorher unter /Resources und /Contents stand) und der Anhang mynotes.json
-// {format, version, titel, seiten: [{art, index | vorlage, w, h, pdf: Zahl der PDF-Seiten, striche, texte, ocr?}]}
-// (ocr: erkannte Handschrift je Zeile wie in der Ablage, damit sie nach dem Re-Import nicht neu erkannt werden muss).
+// {format, version, titel, seiten: [{art, index | vorlage, w, h, pdf: Zahl der PDF-Seiten, striche, texte, ocr?}],
+// bilder?: {id: {typ, breite, hoehe, datei}}}
+// (ocr: erkannte Handschrift je Zeile wie in der Ablage, damit sie nach dem Re-Import nicht neu erkannt werden muss;
+// bilder: die Bilddateien liegen unveraendert als eigene Anhaenge "datei" daneben). Version 2 seit den Bildern,
+// zerlegen liest auch Version 1.
 // zerlegen() macht beim Re-Import genau das rueckgaengig (unsere Stroeme erkennt es an der Referenz oder, wenn ein
 // anderes Programm das PDF nur neu geschrieben hat, am Inhalt); passt etwas nicht (Seiten veraendert), bleibt die
 // Tinte eingebrannt.
@@ -22,7 +26,7 @@ import * as S from './speicher.js';
 import {oeffnen} from './pdf.js';
 
 export const ANHANG = 'mynotes.json';
-const FORMAT = 'mynotes', VERSION = 1, TINTE = 'MyNotesTinte';
+const FORMAT = 'mynotes', VERSION = 2, VERSIONEN = [1, 2], TINTE = 'MyNotesTinte';
 const KARO = '0.773 0.839 0.89', CM = 72 / 2.54;         // #c5d6e3 wie .blatt-kariert (app.css), 1 cm in pt
 const BILD_PX = 4e6;                                      // Bild-Ersatz: hoechstens so viele Pixel je Seite
 
@@ -134,6 +138,15 @@ function tinteAnhaengen(L, pdf, seite, {karo: mitKaro, k, n}, gemeinsam, bearbei
   const X = x => P.zahl(x * W), Y = y => P.zahl(H - (y - k) * H);
   let o = `Q\nq ${cm} cm\n`;
   if (mitKaro) o += karo(W, H);
+  const namen = new Map();                               // Bild-id -> Name in den Ressourcen dieser Seite
+  for (const s of n.striche) {
+    const b = s.bild && gemeinsam.bilder && gemeinsam.bilder.get(s.bild);
+    if (!b) continue;
+    if (!namen.has(s.bild)) namen.set(s.bild, dazu('XObject', 'MyNb', b.ref));
+    const [[x0, y0], [x1, y1]] = s.pkte;
+    o += `q ${P.zahl((x1 - x0) * W)} 0 0 ${P.zahl((y1 - y0) * H)} ${P.zahl(x0 * W)} ${P.zahl(H - (y1 - k) * H)} cm ` +
+      `/${namen.get(s.bild)} Do Q\n`;
+  }
   o += '1 J 1 j\n';
   const marker = new Map();
   for (const s of n.striche) if (s.marker) { if (!marker.has(s.farbe)) marker.set(s.farbe, []); marker.get(s.farbe).push(s); }
@@ -278,7 +291,17 @@ async function erzeugen(L, dok, original, notizen, eintraege, indizes, alle, bil
     if (e.art === 'quelle') { ausgabe.push({seite: quellSeiten[q++], e, k: 0, n}); pos++; }
     else for (let k = 0; k < seitenZahl(e, n); k++) ausgabe.push({seite: pdf.insertPage(pos++, [e.w, e.h]), e, k, n});
   }
-  const bearbeitbar = indizes.length > 0 || !dok.quelle, gemeinsam = {};
+  const bearbeitbar = indizes.length > 0 || !dok.quelle, gemeinsam = {bilder: new Map()};
+  // Bilder: jedes einmal einbetten (PNG oder JPEG, wie in der Ablage)
+  const bildDaten = new Map();
+  for (const {n} of ausgabe) for (const s of n.striche) if (s.bild && !bildDaten.has(s.bild)) bildDaten.set(s.bild, null);
+  for (const id of bildDaten.keys()) {
+    const b = await S.bildHolen(id);
+    if (!b) { console.warn('myNotes: Bild fehlt in der Ablage', id); continue; }
+    bildDaten.set(id, b);
+    const daten = new Uint8Array(b.daten);
+    gemeinsam.bilder.set(id, await (b.typ === 'image/jpeg' ? pdf.embedJpg(daten) : pdf.embedPng(daten)));
+  }
   ausgabe.forEach(({seite, e, k, n}, i) => {
     if (i % 10 === 0) fortschritt(`PDF wird erstellt … Seite ${i + 1} von ${ausgabe.length}`);
     const g = geometrie(seite);
@@ -293,7 +316,15 @@ async function erzeugen(L, dok, original, notizen, eintraege, indizes, alle, bil
         striche: n.striche.map(s => ({...s, pkte: s.pkte.map(p => [kurz(p[0]), kurz(p[1])])})), texte: n.texte,
         ...(n.ocr && n.ocr.length ? {ocr: n.ocr} : {})};
     });
-    await pdf.attach(new TextEncoder().encode(JSON.stringify({format: FORMAT, version: VERSION, titel: dok.titel, seiten})),
+    const bilder = {};
+    for (const [id, b] of bildDaten) {
+      if (!b) continue;
+      const datei = `mynotes-bild-${id}.${b.typ === 'image/jpeg' ? 'jpg' : 'png'}`;
+      bilder[id] = {typ: b.typ, breite: b.breite, hoehe: b.hoehe, datei};
+      await pdf.attach(new Uint8Array(b.daten), datei, {mimeType: b.typ, description: 'myNotes: eingefügtes Bild'});
+    }
+    await pdf.attach(new TextEncoder().encode(JSON.stringify({format: FORMAT, version: VERSION, titel: dok.titel, seiten,
+      ...(Object.keys(bilder).length ? {bilder} : {})})),
       ANHANG, {mimeType: 'application/json',
         description: 'myNotes: Notizen zum Weiterbearbeiten (das PDF wieder in myNotes importieren)'});
   }
@@ -329,7 +360,7 @@ function aufraeumen(L, pdf) {
 
 // Bearbeitbares myNotes-PDF zurueck in Original und Notizen. -> {original (Uint8Array; null: leere Notiz, nur
 // Plus-Seiten), titel, seiten: [{art, index |
-// vorlage, w, h}], striche, texte, ocr: je Seite, ungeprueft} oder null (kein Anhang: normales PDF) oder {eingebrannt: true}
+// vorlage, w, h}], striche, texte, ocr: je Seite, ungeprueft, bilder: [{id, typ, daten, breite, hoehe}] ungeprueft} oder null (kein Anhang: normales PDF) oder {eingebrannt: true}
 // (Anhang da, aber das PDF passt nicht mehr dazu, oder eine neuere Fassung).
 export async function zerlegen(bytes) {
   const L = await pdfLib(), N = L.PDFName.of, nein = {eingebrannt: true};
@@ -341,7 +372,7 @@ export async function zerlegen(bytes) {
   if (!anhang) return null;
   let d;
   try { d = JSON.parse(new TextDecoder().decode(anhang.data)); } catch (_) { return nein; }
-  if (!d || d.format !== FORMAT || d.version !== VERSION || !Array.isArray(d.seiten)
+  if (!d || d.format !== FORMAT || !VERSIONEN.includes(d.version) || !Array.isArray(d.seiten)
       || !d.seiten.every(s => Number.isInteger(s.pdf) && s.pdf > 0)
       || d.seiten.reduce((n, s) => n + s.pdf, 0) !== pdf.getPageCount()) return nein;
   const ctx = pdf.context;
@@ -371,14 +402,23 @@ export async function zerlegen(bytes) {
       node.delete(N(TINTE));
     }
   }
+  const bilder = [], dateien = new Map(pdf.getAttachments().map(a => [a.name, a]));
+  for (const [id, b] of Object.entries(d.bilder && typeof d.bilder === 'object' ? d.bilder : {})) {
+    const a = b && dateien.get(b.datei);
+    if (!a || b.datei === ANHANG) continue;
+    const daten = a.data.buffer.slice(a.data.byteOffset, a.data.byteOffset + a.data.byteLength);
+    bilder.push({id, typ: b.typ, daten, breite: b.breite, hoehe: b.hoehe, datei: b.datei});
+  }
   const ohneOriginal = !d.seiten.some(s => s.art === 'quelle');
   if (!ohneOriginal) {
     for (const k of weg.reverse()) pdf.removePage(k);
     pdf.detach(ANHANG);
+    for (const b of bilder) pdf.detach(b.datei);
     aufraeumen(L, pdf);
   }
   return {original: ohneOriginal ? null : await pdf.save({updateFieldAppearances: false}), titel: d.titel,
     seiten: d.seiten.map(s => (s.art === 'quelle' ? {art: 'quelle', index: s.index, w: s.w, h: s.h}
       : {art: 'neu', vorlage: s.vorlage || 'kariert', w: s.w, h: s.h})),
-    striche: d.seiten.map(s => s.striche || []), texte: d.seiten.map(s => s.texte || []), ocr: d.seiten.map(s => s.ocr)};
+    striche: d.seiten.map(s => s.striche || []), texte: d.seiten.map(s => s.texte || []), ocr: d.seiten.map(s => s.ocr),
+    bilder};
 }

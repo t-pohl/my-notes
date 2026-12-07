@@ -72,8 +72,15 @@ async function mitAnhang(doc) {                        // pdf.js 6: Map Name -> 
   return liste.some(x => x && x.filename === ANHANG);
 }
 
-// Ein Strich aus dem Anhang (fremde Datei: nur, was TafelStift kennt, und nur gueltige Werte)
-function strichPruefen(s) {
+// Ein Strich aus dem Anhang (fremde Datei: nur, was TafelStift kennt, und nur gueltige Werte). bilder: ids der
+// Bilder, die mitgekommen und geprueft sind; ein Bild ist {bild, breite: 0, pkte: [oben links, unten rechts]}
+function strichPruefen(s, bilder) {
+  if (s && typeof s.bild === 'string') {
+    const p = Array.isArray(s.pkte) && s.pkte.length === 2 && s.pkte.every(q => Array.isArray(q)
+      && Number.isFinite(q[0]) && Number.isFinite(q[1]) && Math.abs(q[0]) < 1e3 && Math.abs(q[1]) < 1e3) ? s.pkte : null;
+    return bilder.has(s.bild) && p && p[1][0] > p[0][0] && p[1][1] > p[0][1]
+      ? {bild: s.bild, breite: 0, pkte: [[p[0][0], p[0][1]], [p[1][0], p[1][1]]]} : null;
+  }
   if (!s || typeof s.farbe !== 'string' || !/^#[0-9a-f]{6}$/i.test(s.farbe) || !(s.breite > 0 && s.breite < 1)
       || !Array.isArray(s.pkte)) return null;
   const pkte = s.pkte.filter(p => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1]) && Math.abs(p[0]) < 1e3
@@ -90,6 +97,18 @@ function textePruefen(texte) {
   return (Array.isArray(texte) ? texte : []).filter(t => t && typeof t.s === 'string' && t.s.length < 4000
     && ['x', 'y', 'w', 'h'].every(k => Number.isFinite(t[k]) && Math.abs(t[k]) < 1e3))
     .map(({s, x, y, w, h}) => ({s, x, y, w, h}));
+}
+
+// Bilder aus dem Anhang: nur PNG/JPEG, deren SHA-256 zur id passt (sonst koennte eine fremde Datei ein Bild unter
+// falscher id ablegen). -> [{id, typ, daten, breite, hoehe}]
+async function bilderPruefen(liste) {
+  const out = [];
+  for (const b of Array.isArray(liste) ? liste : []) {
+    if (!b || !['image/png', 'image/jpeg'].includes(b.typ) || !(b.daten instanceof ArrayBuffer)
+        || !(b.breite > 0) || !(b.hoehe > 0) || await sha256(b.daten) !== b.id) continue;
+    out.push({id: b.id, typ: b.typ, daten: b.daten, breite: b.breite, hoehe: b.hoehe});
+  }
+  return out;
 }
 
 // PDF oeffnen (pdf.js); Fehler mit lesbarer Meldung
@@ -138,14 +157,16 @@ export async function importieren(datei, ordner) {
     }
     const jetzt = Date.now();
     titel = freierTitel(titel, hier.map(d => d.titel));
-    let seiten, notizen = [];
+    let seiten, notizen = [], bilder = [];
     if (z) {
+      bilder = await bilderPruefen(z.bilder);
+      const ids = new Set(bilder.map(b => b.id));
       seiten = [];
       for (const [i, s] of z.seiten.entries()) {
         const e = s.art === 'quelle' ? {id: neueId(), art: 'quelle', index: s.index, ...await groesse(doc, s.index)}
           : {id: neueId(), art: 'neu', vorlage: 'kariert', w: Number(s.w) || 595.2756, h: Number(s.h) || 841.8898};
         seiten.push(e);
-        const striche = (Array.isArray(z.striche[i]) ? z.striche[i] : []).map(strichPruefen).filter(Boolean);
+        const striche = (Array.isArray(z.striche[i]) ? z.striche[i] : []).map(st => strichPruefen(st, ids)).filter(Boolean);
         const ocr = ocrPruefen(z.ocr[i]);
         if (striche.length) notizen.push([e.id, {striche, ...(ocr.length ? {ocr, texte: textePruefen(z.texte[i])} : {})}]);
       }
@@ -153,7 +174,7 @@ export async function importieren(datei, ordner) {
     const dok = {id: neueId(), titel, ordner, erstellt: jetzt, geaendert: jetzt, quelle, bytes: original ? original.byteLength : 0,
       ...(quelle !== hash ? {datei: hash} : {}), seiten, vorschau: original ? await vorschau(doc) : null, gesichert: null};
     const puffer = original && original.buffer.slice(original.byteOffset, original.byteOffset + original.byteLength);
-    try { await dokumentAnlegen(dok, puffer, notizen); }
+    try { await dokumentAnlegen(dok, puffer, notizen, bilder); }
     catch (e) { throw new Error(`${datei.name}: lässt sich nicht speichern (${e && e.message || e}).`); }
     return {dok, hinweis};
   } finally { aufgabe.destroy(); }

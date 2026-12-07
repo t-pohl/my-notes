@@ -38,7 +38,7 @@ window.TafelPdf = (function () {
   function striche(liste, X, Y, b, farbe = s => s.farbe) {
     let o = '';
     for (const s of liste) {
-      if (!s.pkte.length) continue;
+      if (!s.pkte.length || s.bild) continue;           // Bilder legt der Schreiber selbst an (myNotes: export.js)
       o += `${rgb(farbe(s))} RG ${zahl(s.breite * b)} w\n${pfad(s.pkte, X, Y)} S\n`;
     }
     return o;

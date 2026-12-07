@@ -131,6 +131,18 @@ html.im-editor .ansicht-editor { display: flex; flex-direction: column; height: 
 /* Links des PDFs (js/links.js): unsichtbare Flaechen ueber dem Bild, an der Stelle des Links (Anteile der Seite).
    Ueber dem scharfen Ausschnitt (pdf-detail) und unter Stift und Laser (deren Flaechen lassen einen Finger-Tipp
    durch, tinte/link.js). Mit Maus: Hand und ein Hauch Blau beim Darueberfahren. */
+/* Bild einfuegen (js/bilder.js): Knopf zwischen Laser und Plus, Menue wie das Plus-Menue (tinte.css) */
+.folien-werkzeuge .folien-bild.offen { background: rgba(255,255,255,.18); color: #fff; }
+.bild-menue { position: absolute; z-index: 3003; display: flex; flex-direction: column; gap: .15rem; padding: .35rem;
+  background: #fff; border-radius: 10px; box-shadow: 0 8px 24px rgba(15, 23, 42, .28); width: 17rem; box-sizing: border-box; }
+.bild-menue[hidden] { display: none; }
+.bild-menue .bild-hinweis { margin: .3rem .5rem .2rem; font-size: .9rem; color: #33525c; }
+.bild-menue .bild-tipp { margin: .2rem .5rem .3rem; font-size: .78rem; line-height: 1.35; color: #5b7580; }
+.bild-menue .bild-waehlen { position: relative; display: flex; align-items: center; gap: .65rem; padding: .45rem .75rem .45rem .5rem;
+  border-radius: 7px; color: #0f3d4a; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.bild-menue .bild-waehlen input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.bild-menue .bild-waehlen:focus-within { outline: 3px solid #4fe0dc; outline-offset: -3px; }
+@media (hover: hover) { .bild-menue .bild-waehlen:hover { background: #e3ebee; } }
 .pdf-links { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
 .pdf-link { position: absolute; display: block; pointer-events: auto; cursor: pointer; border-radius: 2px;
   -webkit-tap-highlight-color: rgba(37, 99, 235, .2); -webkit-touch-callout: default; }

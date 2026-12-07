@@ -19,10 +19,15 @@
 //               (Striche wie TafelStift sie haelt, Punkte als Anteile der Seite; Seiten ohne Striche: kein Eintrag.
 //               ocr: erkannte Handschrift wie TafelSchrift.sichern sie liefert; texte: daraus die Kaesten fuer die
 //               unsichtbare Textebene des Exports, in Anteilen der Seite wie die Striche - nur mit ocr)
+//               Ein Bild (bilder.js, "Bild einfügen") ist ein Eintrag der Striche: {bild: id, breite: 0,
+//               pkte: [x0, y0, x1, y1]} (Ecken oben links und unten rechts), die Pixel liegen unter bilder.
+//   bilder     SHA-256 der Bilddatei -> {typ ('image/png' | 'image/jpeg'), daten (ArrayBuffer), breite, hoehe (px)}
+//               (seit Version 2; dasselbe Bild nur einmal; nicht mehr gebrauchte raeumt bilderAufraeumen() beim
+//               Start weg - nie waehrend des Bearbeitens: Rueckgaengig kann ein geloeschtes Bild zurueckholen)
 //   sitzung    Schluessel -> Wert ('editor': {offen: [{id, seite}], aktiv}; 'sicherung': sicherung.js)
 // Nach jeder Aenderung an Ordnern, Dokumenten oder Notizen (nicht: Sitzung, Sicherungsvermerk) das Ereignis
 // 'mynotes-ablage' am document: die NAS-Sicherung wartet auf Ruhe.
-const NAME = 'mynotes', VERSION = 1;
+const NAME = 'mynotes', VERSION = 2;
 let verbindung = null;
 
 export function db() {
@@ -33,7 +38,7 @@ export function db() {
       const d = r.result;
       if (!d.objectStoreNames.contains('ordner')) d.createObjectStore('ordner', {keyPath: 'id'}).createIndex('eltern', 'eltern');
       if (!d.objectStoreNames.contains('dokumente')) d.createObjectStore('dokumente', {keyPath: 'id'}).createIndex('ordner', 'ordner');
-      for (const s of ['originale', 'notizen', 'sitzung']) if (!d.objectStoreNames.contains(s)) d.createObjectStore(s);
+      for (const s of ['originale', 'notizen', 'sitzung', 'bilder']) if (!d.objectStoreNames.contains(s)) d.createObjectStore(s);
     };
     r.onsuccess = () => {
       const d = r.result;
@@ -115,12 +120,13 @@ export async function dokumenteIn(ordner) {
   if (ordner === null) return (await dokumenteAlle()).filter(d => d.ordner === null);
   return tx('dokumente', 'readonly', t => erledigt(t.objectStore('dokumente').index('ordner').getAll(ordner)));
 }
-// Neues Dokument mit seinem Original (Original nur, wenn es noch nicht da ist) und Notizen ([[seitenId, {striche,
-// ocr?, texte?}]], Re-Import), alles in einem Schritt
-export async function dokumentAnlegen(dok, original, notizen = []) {
-  return melden(tx(['dokumente', 'originale', 'notizen'], 'readwrite', async t => {
+// Neues Dokument mit seinem Original (Original nur, wenn es noch nicht da ist), Notizen ([[seitenId, {striche,
+// ocr?, texte?}]], Re-Import) und deren Bildern ([{id, typ, daten, breite, hoehe}]), alles in einem Schritt
+export async function dokumentAnlegen(dok, original, notizen = [], bilder = []) {
+  return melden(tx(['dokumente', 'originale', 'notizen', 'bilder'], 'readwrite', async t => {
     const o = t.objectStore('originale');
     if (original && !(await erledigt(o.count(dok.quelle)))) await erledigt(o.put(original, dok.quelle));
+    for (const {id, ...b} of bilder) t.objectStore('bilder').put(b, id);
     await erledigt(t.objectStore('dokumente').add(dok));
     for (const [seitenId, n] of notizen) t.objectStore('notizen').put(eintragAus(n), [dok.id, seitenId]);
     return dok;
@@ -150,7 +156,7 @@ export async function dokumentLoeschen(id) {
 export const originalHolen = hash => tx('originale', 'readonly', t => erledigt(t.objectStore('originale').get(hash)));
 export const originaleZahl = () => tx('originale', 'readonly', t => erledigt(t.objectStore('originale').count()));
 
-// Was myNotes belegt (Originale je einmal, Vorschauen), in Bytes. Nicht navigator.storage.estimate(): Browser geben
+// Was myNotes belegt (Originale je einmal, Vorschauen, Bilder), in Bytes. Nicht navigator.storage.estimate(): Browser geben
 // geloeschten Platz erst spaeter frei (Chromium und Safari raeumen ihre Datenbankdateien verzoegert auf), die Zahl
 // wuerde nach dem Loeschen nicht kleiner. Dokumente von vor dem Feld bytes werden einmal nachgemessen.
 export async function belegung() {
@@ -161,6 +167,12 @@ export async function belegung() {
     if (!d.quelle) continue;                     // leere Notiz: kein Original
     if (!originale.has(d.quelle) || originale.get(d.quelle) === undefined) originale.set(d.quelle, d.bytes);
   }
+  summe += await tx('bilder', 'readonly', t => new Promise((ok, fehler) => {
+    let n = 0;
+    const r = t.objectStore('bilder').openCursor();
+    r.onerror = () => fehler(r.error);
+    r.onsuccess = () => { const c = r.result; if (!c) { ok(n); return; } n += c.value.daten.byteLength; c.continue(); };
+  }));
   for (const [hash, bytes] of originale) {
     if (bytes !== undefined) { summe += bytes; continue; }
     const o = await originalHolen(hash);
@@ -220,6 +232,31 @@ export function notizenSchreiben(dokId, seiten) {
     dok.geaendert = Date.now();
     await erledigt(d.put(dok));
     return true;
+  }));
+}
+
+/* --- Bilder ("Bild einfügen", bilder.js) --- */
+export const bildHolen = id => tx('bilder', 'readonly', t => erledigt(t.objectStore('bilder').get(id)));
+export const bildSpeichern = ({id, ...b}) => tx('bilder', 'readwrite', async t => {
+  const s = t.objectStore('bilder');
+  if (!(await erledigt(s.count(id)))) await erledigt(s.put(b, id));
+});
+// Bilder, auf die keine Notiz mehr zeigt, loeschen (nur beim Start: siehe oben). -> Zahl der geloeschten
+export function bilderAufraeumen() {
+  return tx(['notizen', 'bilder'], 'readwrite', t => new Promise((ok, fehler) => {
+    const gebraucht = new Set(), r = t.objectStore('notizen').openCursor();
+    r.onerror = () => fehler(r.error);
+    r.onsuccess = () => {
+      const c = r.result;
+      if (c) { for (const st of c.value.striche || []) if (st.bild) gebraucht.add(st.bild); c.continue(); return; }
+      const k = t.objectStore('bilder').getAllKeys();
+      k.onerror = () => fehler(k.error);
+      k.onsuccess = () => {
+        const weg = k.result.filter(id => !gebraucht.has(id));
+        weg.forEach(id => t.objectStore('bilder').delete(id));
+        ok(weg.length);
+      };
+    };
   }));
 }
 
