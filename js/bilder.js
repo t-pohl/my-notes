@@ -5,6 +5,9 @@
 //     Foto aufnehmen, Dateien). Eine Web-App kann die Fotos nicht selbst lesen, den letzten Screenshot also nicht
 //     ungefragt holen.
 //   - Auch: ein Bild auf die Seite ziehen (iPad: die Screenshot-Vorschau), Strg/Cmd+V mit einem Bild.
+//   - Plus-Menue (tinte/plus.js), Eintrag "Bild als neue Seite": dasselbe (Zwischenablage, sonst das Menue unter dem
+//     Plus-Knopf), aber nach der aktuellen Seite kommt eine karierte Seite A4 (quer bei breiten Bildern, sonst hoch),
+//     das Bild fuellt sie mit 1 cm Rand.
 // Das Bild kommt mitten in den sichtbaren Teil der aktuellen Seite (oder an die Stelle, wo es abgelegt wurde), Stift
 // an, Lasso, ausgewaehlt: verschieben, an der Ecke groesser/kleiner ziehen, loeschen (TafelStift.bildEinfuegen).
 // Ablage: Pixel einmal je Bild unter "bilder" (SHA-256), in den Strichen nur die id (speicher.js). Grosse Bilder
@@ -94,15 +97,20 @@ export async function vorbereiten(blob) {
 const meldung = document.querySelector('.editor-meldung');
 function melden(text) { meldung.hidden = !text; meldung.textContent = text || ''; }
 
-// Ein Bild auf die aktuelle Seite. bei: [clientX, clientY] (abgelegt) oder null
-export async function einfuegen(blob, bei = null) {
+// Ein Bild auf die aktuelle Seite (bei: [clientX, clientY], wenn abgelegt) oder mit seite: true als neue Seite
+export async function einfuegen(blob, bei = null, seite = false) {
   if (!imEditor()) return false;
   try {
     const v = await vorbereiten(blob);
     await S.bildSpeichern(v);
     merken(v.id, v.bild);
     melden('');
-    return T().bildEinfuegen({id: v.id, breite: v.breite, hoehe: v.hoehe, bei});
+    if (seite) {
+      const vorher = window.TafelFolien.anzahl();
+      await window.TafelFolien.einfuegen({format: v.breite > v.hoehe ? 'quer' : 'hoch'});
+      if (window.TafelFolien.anzahl() !== vorher + 1) return false;
+    }
+    return T().bildEinfuegen({id: v.id, breite: v.breite, hoehe: v.hoehe, bei, seite});
   } catch (err) {
     melden(`Bild nicht eingefügt: ${err.message || err}`);
     return false;
@@ -115,7 +123,7 @@ const BILD_SVG = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="t
   'stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><rect x="3" y="4.5" width="18" height="15" rx="2"/>' +
   '<circle cx="8.5" cy="9.5" r="1.7"/><path d="m4 18 5.5-5.5 3.5 3.5 2.5-2.5L20 18"/></g></svg>';
 
-let knopf = null, menue = null, eingabe = null;
+let knopf = null, menue = null, eingabe = null, anker = null, alsSeite = false;
 
 // Bild aus der Zwischenablage (Blob) oder null: leer, nur Text, kein Zugriff, abgelehnt
 async function ausZwischenablage() {
@@ -129,34 +137,58 @@ async function ausZwischenablage() {
   return null;
 }
 
-function auf() {
+// Menue unter dem Bild-Knopf (aufs Blatt) oder unter dem Plus-Knopf (seite: als neue Seite)
+function auf(seite = false) {
+  alsSeite = seite;
+  anker = seite ? document.querySelector('.folien-neu') : knopf;
+  menue.setAttribute('aria-label', seite ? 'Bild als neue Seite' : 'Bild einfügen');
   menue.hidden = false;
   menue.style.left = '0px';                // erst messen, wenn es Platz hat (der Hinweis bricht sonst schmal um)
   // rechtsbuendig unter dem Knopf, nie ueber den Fensterrand (Bildschirmkoordinaten: der Knopf liegt in einer Gruppe)
-  const k = knopf.getBoundingClientRect(), bezug = (menue.offsetParent || document.body).getBoundingClientRect();
+  const k = anker.getBoundingClientRect(), bezug = (menue.offsetParent || document.body).getBoundingClientRect();
   const rechts = Math.min(k.right, innerWidth - 6);
   menue.style.left = Math.max(6, rechts - menue.offsetWidth) - bezug.left + 'px';
   menue.style.top = k.bottom + 6 - bezug.top + 'px';
-  knopf.setAttribute('aria-expanded', 'true');
-  knopf.classList.add('offen');
+  anker.setAttribute('aria-expanded', 'true');
+  anker.classList.add('offen');
 }
 function zu() {
   if (!menue || menue.hidden) return;
   menue.hidden = true;
-  knopf.setAttribute('aria-expanded', 'false');
-  knopf.classList.remove('offen');
+  anker.setAttribute('aria-expanded', 'false');
+  anker.classList.remove('offen');
 }
 
 let laeuft = false;
-async function klick() {
-  if (!menue.hidden) { zu(); return; }
+async function klick(seite = false) {
+  if (!menue.hidden && alsSeite === seite) { zu(); return; }
+  zu();
   if (laeuft || !imEditor()) return;
   laeuft = true;
   try {
     const blob = await ausZwischenablage();
-    if (blob) await einfuegen(blob);
-    else auf();
+    if (blob) await einfuegen(blob, null, seite);
+    else auf(seite);
   } finally { laeuft = false; }
+}
+
+// Eintrag "Bild als neue Seite" im Plus-Menue (tinte/plus.js; die Pfeiltasten dort finden ihn ueber role=menuitem)
+const SEITE_SVG = '<svg viewBox="0 0 28 28" width="28" height="28" aria-hidden="true"><g fill="none" stroke="currentColor" ' +
+  'stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><rect x="5.5" y="2" width="17" height="24" rx="1.5" ' +
+  'fill="#fff"/><rect x="8.5" y="8" width="11" height="10" rx="1"/><path d="m9 17 3.2-3.2 2.3 2.3 1.5-1.5 3 3"/></g></svg>';
+function plusEintrag() {
+  const pm = document.querySelector('.plus-menue');
+  if (!pm || pm.querySelector('.plus-bild')) return;
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'plus-bild';
+  b.setAttribute('role', 'menuitem');
+  b.innerHTML = `${SEITE_SVG}<span>Bild als neue Seite</span>`;
+  pm.appendChild(b);
+  b.addEventListener('click', () => {
+    if (window.TafelPlus) window.TafelPlus.zu();
+    klick(true);
+  });
 }
 
 export function start() {
@@ -182,19 +214,21 @@ export function start() {
     '<p class="bild-tipp">Screenshot: Vorschau antippen, Teilen, Kopieren – dann hier einfügen.</p>';
   knopf.closest('.folien-werkzeuge').appendChild(menue);
   eingabe = menue.querySelector('input');
-  knopf.addEventListener('click', () => { klick(); });
+  knopf.addEventListener('click', () => { klick(false); });
+  plusEintrag();
   eingabe.addEventListener('change', () => {
     const datei = eingabe.files[0];
     eingabe.value = '';                    // dasselbe Bild gleich noch einmal waehlbar
+    const seite = alsSeite;
     zu();
-    if (datei) einfuegen(datei);
+    if (datei) einfuegen(datei, null, seite);
   });
   // Tipp daneben und Esc schliessen (capture: auch auf der Stift- oder Laser-Flaeche)
   document.addEventListener('pointerdown', e => {
-    if (!menue.hidden && !menue.contains(e.target) && !knopf.contains(e.target)) zu();
+    if (!menue.hidden && !menue.contains(e.target) && !anker.contains(e.target)) zu();
   }, true);
   document.addEventListener('keydown', e => {
-    if (!menue.hidden && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); zu(); knopf.focus(); }
+    if (!menue.hidden && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); const a = anker; zu(); a.focus(); }
   }, true);
   document.addEventListener('tafel-folie', zu);
 

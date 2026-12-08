@@ -691,11 +691,19 @@
 
   // Bild einfuegen (Wirt, z. B. myNotes "Bild einfügen"): id fuer TafelFolien.bild, Groesse in Pixeln des Bilds; bei:
   // [clientX, clientY] (Ablegen per Ziehen) oder ohne: mitten in den sichtbaren Teil der Seite. Hoechstens 70 % des
-  // sichtbaren Teils und nicht groesser als das Bild am Bildschirm (Geraetepixel). Stift an, Lasso, das Bild
-  // ausgewaehlt (Griff zum Groesse-Aendern). -> true, wenn eingefuegt
-  function bildEinfuegen({id, breite, hoehe, bei = null}) {
+  // sichtbaren Teils und nicht groesser als das Bild am Bildschirm (Geraetepixel). seite: true -> so gross wie die
+  // (erste Hoehe der) Seite mit 1 cm Rand, mittig (Bild als neue Seite). Stift an, Lasso, das Bild ausgewaehlt
+  // (Griff zum Groesse-Aendern). -> true, wenn eingefuegt
+  function bildEinfuegen({id, breite, hoehe, bei = null, seite = false}) {
     if (!folie() || !id || !(breite > 0) || !(hoehe > 0)) return false;
     if (!an) schalten(true);
+    if (seite) {
+      const R = rahmen(), k = Math.min((R.w - 2 * R.cm) / breite, (R.h - 2 * R.cm) / hoehe);
+      const w = breite * k / R.w, h = hoehe * k / R.h, x0 = (1 - w) / 2, y0 = (1 - h) / 2;
+      const pkte = [[x0, y0], [x0 + w, y0 + h]];
+      hinzu([{bild: id, breite: 0, pkte}], rechteck(pkte));
+      return true;
+    }
     const R = rahmen(), a = sichtbar(), laenge = (window.TafelFolien.laenge && window.TafelFolien.laenge(folie())) || 1;
     const bx0 = Math.max(a.x0, R.x0), by0 = Math.max(a.y0, R.y0);
     const bx1 = Math.min(a.x1, R.x0 + R.w), by1 = Math.min(a.y1, R.y0 + R.h * laenge);
