@@ -8,6 +8,11 @@
 // Unter der letzten beschriebenen Seite liegt immer eine leere, wer weiterscrollt, beginnt die naechste Seite (y > 1
 // im Rahmen der ersten). Jede Seite hat ihr eigenes Raster (wie spaeter im Export), gestrichelte Marken am Rand
 // zeigen die Grenzen (tinte.css).
+// "Bildschirm fuellen" (dok.fuellen, beim Import gewaehlt, je Dokument umschaltbar; fuer Praesentationen): Seiten
+// ohne Rand und Schatten; Seiten aus dem PDF im Querformat werden auf die ganze Flaeche gezogen (hoehe = Flaeche,
+// hoechstens STRECKEN-mal gestreckt oder gestaucht, sonst bleibt ein Rest bzw. die Seite scrollt), Hochformat fuellt
+// die Breite und scrollt. Die Striche bleiben Anteile der Seite: basis().hoehe ist die gezogene Hoehe, der Export
+// bringt alles ins Originalformat zurueck.
 // Muss vor den tinte-Skripten ausgewertet sein (index.html: Modul zuerst, dann die Skripte mit defer).
 const bereich = document.querySelector('main.folien');
 const marke = document.querySelector('.seiten-marke');
@@ -16,6 +21,7 @@ const eintraege = new WeakMap();      // Seiten-Element -> Eintrag aus dok.seite
 const hoehen = new WeakMap();         // Plus-Seite -> Zahl der Seitenhoehen (beschriebene und eine leere)
 let seiten = [], aktuell = 0, markeUhr = 0;
 export const A4 = {w: 595.2756, h: 841.8898};   // pt, A4 hoch; Plus-Seiten im Querformat tauschen w und h
+export const STRECKEN = 1.3;                    // "Bildschirm fuellen": so weit wird eine Querformat-Seite hoechstens verzerrt
 let beimWechsel = () => {}, beimPlus = () => {};
 
 const cmVon = e => e.w / 72 * 2.54;
@@ -29,6 +35,7 @@ export function seiteBauen(e) {
   kasten.className = 'pdf-seite';
   kasten.style.aspectRatio = `${e.w} / ${e.h}`;
   kasten.style.setProperty('--cm-zahl', String(cmVon(e)));
+  kasten.style.setProperty('--seite-hb', String(e.h / e.w));        // fuer die gezogene Hoehe (app.css, .strecken)
   f.appendChild(kasten);
   eintraege.set(f, e);
   if (e.art === 'neu') hoeheSetzen(f, 2);
@@ -58,6 +65,30 @@ export function wachsen(f, striche) {
   if (k > hoehen.get(f)) hoeheSetzen(f, k);
 }
 export const hoehe = f => hoehen.get(f) || 1;
+
+// "Bildschirm fuellen" fuer eine Seite an oder aus (Aussehen in app.css): .fuellen ohne Rand, .strecken zusaetzlich
+// auf die Flaeche gezogen (nur Seiten aus dem PDF im Querformat)
+export function fuellen(f, an) {
+  const e = eintraege.get(f);
+  f.classList.toggle('fuellen', !!an);
+  f.classList.toggle('strecken', !!an && !!e && e.art === 'quelle' && e.w > e.h);
+}
+
+// So viel hoeher (> 1) oder niedriger als im Seitenformat steht die Seite da (1: nicht gezogen). Zu sehen: gemessen;
+// sonst (Nachbarseite) wie in app.css aus der Flaeche gerechnet; Editor ausgeblendet: wie zuletzt gemessen
+const streckungZuletzt = new WeakMap();
+export function streckung(f) {
+  const e = eintraege.get(f);
+  if (!e || !f.classList.contains('strecken')) return 1;
+  const r = f.isConnected ? kasten(f).getBoundingClientRect() : null;
+  let q;
+  if (r && r.width > 0 && r.height > 0) q = r.height / (r.width * e.h / e.w);
+  else if (bereich.clientHeight) {
+    q = Math.min(STRECKEN, Math.max(1 / STRECKEN, bereich.clientHeight / ((bereich.clientWidth || breiteZuletzt) * e.h / e.w)));
+  } else return streckungZuletzt.get(f) || 1;
+  streckungZuletzt.set(f, q);
+  return q;
+}
 export const eintrag = f => eintraege.get(f);
 export const kasten = f => f.firstElementChild;
 
@@ -114,9 +145,10 @@ function basis(f) {
   const r = f.isConnected ? kasten(f).getBoundingClientRect() : null;
   if (r && r.width > 0) {
     breiteZuletzt = r.width;
-    return {links: r.left, oben: r.top, breite: r.width, hoehe: r.width * e.h / e.w};
+    return {links: r.left, oben: r.top, breite: r.width,
+      hoehe: f.classList.contains('strecken') ? r.height : r.width * e.h / e.w};
   }
-  return {links: 0, oben: 0, breite: breiteZuletzt, hoehe: breiteZuletzt * e.h / e.w};
+  return {links: 0, oben: 0, breite: breiteZuletzt, hoehe: breiteZuletzt * e.h / e.w * streckung(f)};
 }
 
 window.TafelFolien = {

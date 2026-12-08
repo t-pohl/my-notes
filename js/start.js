@@ -1,5 +1,7 @@
 // Startseite von myNotes: Ordner und Dokumente als Kacheln (Aussehen aus stil.css wie die Schul-Websites),
 // Krumenpfad, "+ Ordner", "+ Notiz" (leere karierte Notiz, A4 hoch), "PDF importieren" (auch per Ziehen), je Kachel ein Menue: Umbenennen, Verschieben, Loeschen.
+// "Bildschirm fuellen" (dok.fuellen, seiten.js): Haekchen neben dem Import fuer neue PDFs (voreingestellt an, gemerkt in
+// localStorage), je PDF-Dokument im Menue der Kachel umschaltbar.
 // Welche Ansicht gilt, entscheidet app.js (Routen); hier zeigen(ordner).
 import * as S from './speicher.js';
 import {importieren, SchonDa} from './import.js';
@@ -74,13 +76,13 @@ async function zeichnen() {
   for (const o of unter) {
     const nO = alle.filter(x => x.eltern === o.id).length, nD = doks.filter(d => d.ordner === o.id).length;
     const sub = [nO && zahl(nO, 'Ordner', 'Ordner'), zahl(nD, 'Dokument', 'Dokumente')].filter(Boolean).join(' · ');
-    html.push(huelle('ordner', o.id, o.name, `<a class="stufen-kachel ordner-kachel" href="${ordnerHref(o.id)}">
+    html.push(huelle('ordner', o.id, o.name, null, `<a class="stufen-kachel ordner-kachel" href="${ordnerHref(o.id)}">
         <span class="stufen-kachel-titel">${e(o.name)}</span><span class="stufen-kachel-sub">${sub}</span></a>`));
   }
   for (const d of dokHier) {
     const url = d.vorschau ? URL.createObjectURL(new Blob([d.vorschau], {type: 'image/jpeg'})) : '';
     if (url) bildUrls.push(url);
-    html.push(huelle('dok', d.id, d.titel, `<a class="feld-kachel dok-kachel" href="#/dok/${encodeURIComponent(d.id)}">
+    html.push(huelle('dok', d.id, d.titel, d.quelle ? !!d.fuellen : null, `<a class="feld-kachel dok-kachel" href="#/dok/${encodeURIComponent(d.id)}">
         <span class="dok-vorschau${d.quelle ? '' : ' dok-vorschau-kariert'}"${url ? ` style="background-image: url('${url}')"` : ''}></span>
         <span class="dok-text"><span class="feld-kachel-titel">${e(d.titel)}</span>
         <span class="feld-kachel-text">${zahl(d.seiten.length, 'Seite', 'Seiten')} · ${datum(d.geaendert)}</span>
@@ -107,13 +109,16 @@ async function markenAktualisieren() {
 }
 document.addEventListener('mynotes-sicherung', () => { markenAktualisieren().catch(() => {}); });
 
-function huelle(art, id, name, kachel) {
+// fuellen: true/false (Dokument mit PDF: Eintrag "Bildschirm füllen" im Menue) oder null (kein Eintrag)
+function huelle(art, id, name, fuellen, kachel) {
   return `<div class="kachel-huelle" data-art="${art}" data-id="${e(id)}">${kachel}
       <button type="button" class="kachel-menue-knopf" aria-haspopup="true" aria-expanded="false"
         aria-label="Optionen für „${e(name)}“">⋯</button>
       <div class="kachel-menue" role="menu" hidden>
         <button type="button" role="menuitem" class="umbenennen">Umbenennen</button>
         <button type="button" role="menuitem" class="verschieben">Verschieben …</button>
+        ${fuellen === null ? '' : `<button type="button" role="menuitemcheckbox" class="fuellen-umschalten"
+          aria-checked="${fuellen}">Bildschirm füllen</button>`}
         <button type="button" role="menuitem" class="loeschen">Löschen</button>
       </div></div>`;
 }
@@ -168,6 +173,7 @@ kacheln.addEventListener('click', async ev => {
   try {
     if (knopf.classList.contains('umbenennen')) { menueZu(); await umbenennen(art, id); }
     else if (knopf.classList.contains('verschieben')) { menueZu(); await verschieben(art, id); }
+    else if (knopf.classList.contains('fuellen-umschalten')) { menueZu(); await fuellenUmschalten(id, knopf); }
     else if (knopf.classList.contains('loeschen')) await loeschen(art, id, knopf);
   } catch (err) {
     melden(err.message || String(err), true);
@@ -323,7 +329,25 @@ async function verschieben(art, id) {
   await zeichnen();
 }
 
+// "Bildschirm füllen" eines Dokuments an/aus (der Export bleibt gleich: kein neuer Stand, keine neue Sicherung)
+async function fuellenUmschalten(id, knopf) {
+  const dok = await S.dokumentHolen(id);
+  if (!dok) return zeichnen();
+  const an = !dok.fuellen;
+  await S.dokumentAendern(id, {fuellen: an});
+  knopf.setAttribute('aria-checked', String(an));
+  melden(`„${dok.titel}“: Bildschirm füllen ${an ? 'an' : 'aus'}.`);
+}
+
 /* ------------------------------------------------------------ Import (Knopf und Ziehen) */
+
+// Haekchen "Bildschirm füllen" fuer die naechsten Importe: voreingestellt an, die Wahl bleibt
+const FUELLEN_SCHLUESSEL = 'mynotes-import-fuellen';
+const fuellenWahl = $('.import-fuellen');
+try { fuellenWahl.checked = localStorage.getItem(FUELLEN_SCHLUESSEL) !== 'aus'; } catch { /* ohne Speicher: an */ }
+fuellenWahl.addEventListener('change', () => {
+  try { localStorage.setItem(FUELLEN_SCHLUESSEL, fuellenWahl.checked ? 'an' : 'aus'); } catch { /* egal */ }
+});
 
 let importLaeuft = false;
 async function dateienImportieren(dateien) {
@@ -337,7 +361,7 @@ async function dateienImportieren(dateien) {
     for (const [i, d] of dateien.entries()) {
       melden(`Importiere ${i + 1}/${dateien.length}: ${d.name} …`);
       try {
-        const {hinweis} = await importieren(d, ziel);
+        const {hinweis} = await importieren(d, ziel, {fuellen: fuellenWahl.checked});
         ok++;
         if (hinweis) hinweise.push(hinweis);
       } catch (err) { (err instanceof SchonDa ? hinweise : fehler).push(err.message || String(err)); }

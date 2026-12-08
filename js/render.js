@@ -5,6 +5,8 @@
 // sichtbaren Ausschnitt der Seite in devicePixelRatio x Zoom - so bleibt Text auch stark vergroessert scharf.
 // Gezeichnet wird in ein neues Canvas, das erst fertig das alte ersetzt (kein weisses Aufblitzen).
 // Beim ersten Zeichnen einer Seite legt links.js ihre Links darueber.
+// "Bildschirm fuellen" (seiten.js): Eine auf die Flaeche gezogene Seite wird gleich gezogen gezeichnet (senkrecht
+// mal Seiten.streckung, Matrix [1 0 0 q 0 0] vor der Seite), nicht als Bild hochskaliert - sie bleibt scharf.
 import {pdfjs} from './pdf.js';
 import * as Seiten from './seiten.js';
 import * as Links from './links.js';
@@ -52,8 +54,9 @@ export function zeichnen() {
 async function seiteZeichnen(f, breite) {
   const e = pdfSeite(f), alt = f.querySelector('.pdf-bild');
   if (!e || !alt) return;
-  const s = Math.min((window.devicePixelRatio || 1) * breite / e.w, Math.sqrt(DECKEL / (e.w * e.h)));
-  const bw = Math.round(e.w * s), bh = Math.round(e.h * s), soll = `${bw}x${bh}`;
+  const q = Seiten.streckung(f);
+  const s = Math.min((window.devicePixelRatio || 1) * breite / e.w, Math.sqrt(DECKEL / (e.w * e.h * q)));
+  const bw = Math.round(e.w * s), bh = Math.round(e.h * s * q), soll = `${bw}x${bh}`;
   if (groesse.get(alt) === soll || (laufend.has(f) && laufend.get(f).soll === soll)) return;
   if (laufend.has(f)) laufend.get(f).cancel();
   const dok = pdf;
@@ -66,6 +69,7 @@ async function seiteZeichnen(f, breite) {
     if (dok !== pdf) return;
     Links.setzen(f, seite, dok);                // einmal je Seite: Links des PDFs antippbar (links.js)
     task = seite.render({canvas: c, canvasContext: c.getContext('2d'), viewport: seite.getViewport({scale: s}),
+      ...(q !== 1 ? {transform: [1, 0, 0, bh / (e.h * s), 0, 0]} : {}),
       background: '#ffffff', annotationMode: pdfjs.AnnotationMode.ENABLE});
     task.soll = soll;
     laufend.set(f, task);
@@ -113,6 +117,7 @@ async function detailZeichnen() {
   const iw = x1 - x0, ih = y1 - y0;
   const k = Math.min((window.devicePixelRatio || 1) * zoom(), Math.sqrt(DECKEL / (iw * ih)));   // Pixel je CSS-px
   const s = k * r.width / e.w, dx = (x0 - r.left) * k, dy = (y0 - r.top) * k;
+  const q = Seiten.streckung(f) === 1 ? 1 : r.height / (r.width * e.h / e.w);     // gezogene Seite (seiten.js)
   const meine = ++nummer, dok = pdf;
   if (detailAuftrag) { detailAuftrag.cancel(); detailAuftrag = null; }
   const c = document.createElement('canvas');
@@ -122,7 +127,7 @@ async function detailZeichnen() {
     const seite = await dok.getPage(e.index + 1);
     if (meine !== nummer) return;
     detailAuftrag = seite.render({canvas: c, canvasContext: c.getContext('2d'), viewport: seite.getViewport({scale: s}),
-      transform: [1, 0, 0, 1, -dx, -dy], background: '#ffffff', annotationMode: pdfjs.AnnotationMode.ENABLE});
+      transform: [1, 0, 0, q, -dx, -dy], background: '#ffffff', annotationMode: pdfjs.AnnotationMode.ENABLE});
     await detailAuftrag.promise;
   } catch (err) {
     c.width = c.height = 0;

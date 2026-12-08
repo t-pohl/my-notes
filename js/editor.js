@@ -7,6 +7,8 @@
 // Verlassen, beim Schliessen eines Reiters und wenn die App in den Hintergrund geht. Offene Reiter: Sitzung 'editor'.
 // Handschrift-Erkennung (tinte/schrift.js, nur mit Geraete-Code): Ergebnisse je Seite mit den Strichen gespeichert,
 // dazu die Kaesten fuer die unsichtbare Textebene des Exports.
+// "Bildschirm fuellen" (dok.fuellen, seiten.js) gilt fuer alle Seiten eines Dokuments; geaendert wird es im Menue der
+// Kachel (start.js), ein offener Reiter uebernimmt es beim naechsten Zeigen (abgleichen).
 // Erst nach DOMContentLoaded benutzen (start()): Die tinte-Skripte laufen nach den Modulen.
 import * as S from './speicher.js';
 import * as Seiten from './seiten.js';
@@ -151,6 +153,7 @@ async function aufbauen(r, doc) {
   const notizen = await S.notizenVon(r.id);
   r.seiten = r.dok.seiten.map(eintrag => {
     const f = Seiten.seiteBauen(eintrag);
+    Seiten.fuellen(f, r.dok.fuellen);
     reiterVon.set(f, r);
     return f;
   });
@@ -227,6 +230,7 @@ async function plus(format) {
   if (!r || !r.seiten || !sichtbar()) return;
   const {w, h} = Seiten.A4, groesse = format === 'quer' ? {w: h, h: w} : {w, h};
   const f = Seiten.seiteBauen({id: S.neueId(), art: 'neu', vorlage: 'kariert', ...groesse});
+  Seiten.fuellen(f, r.dok.fuellen);
   reiterVon.set(f, r);
   Seiten.einhaengen(f);
   r.seiten = Seiten.alle();
@@ -278,6 +282,10 @@ async function abgleichen() {
     }
     r.titel = dok.titel;
     r.dok.titel = dok.titel; r.dok.ordner = dok.ordner;
+    if (!!r.dok.fuellen !== !!dok.fuellen) {
+      r.dok.fuellen = dok.fuellen;
+      if (r.seiten) r.seiten.forEach(f => Seiten.fuellen(f, dok.fuellen));
+    }
   }
 }
 

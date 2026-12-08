@@ -6,6 +6,7 @@
 // veraendert), wird es normal importiert, die Tinte bleibt eingebrannt (Hinweis). Ob ein Anhang da ist, fragt pdf.js
 // (billig); pdf-lib wird nur dann geladen. Ein Export einer leeren Notiz ("＋ Notiz", nur Plus-Seiten) wird wieder
 // eine leere Notiz ohne Original.
+// fuellen: "Bildschirm fuellen" (Haekchen neben dem Import-Knopf, start.js) wird dok.fuellen (seiten.js).
 import {oeffnen} from './pdf.js';
 import {dokumentAnlegen, dokumenteIn, neueId} from './speicher.js';
 import {freierTitel} from './namen.js';
@@ -124,7 +125,7 @@ async function oeffnenLesbar(daten, name) {
 
 // Eine Datei (File) in den Ordner (id | null) importieren. -> {dok, hinweis}; Fehler mit lesbarer Meldung (SchonDa:
 // liegt dort schon). hinweis: Notizen wieder bearbeitbar bzw. eingebrannt (bearbeitbares PDF), sonst ''
-export async function importieren(datei, ordner) {
+export async function importieren(datei, ordner, {fuellen = false} = {}) {
   const daten = new Uint8Array(await datei.arrayBuffer());
   if (!istPdf(daten)) throw new Error(`${datei.name}: ist kein PDF.`);
   const hash = await sha256(daten), hier = await dokumenteIn(ordner);
@@ -172,7 +173,7 @@ export async function importieren(datei, ordner) {
       }
     } else seiten = await seitenGroessen(doc, doc.numPages);
     const dok = {id: neueId(), titel, ordner, erstellt: jetzt, geaendert: jetzt, quelle, bytes: original ? original.byteLength : 0,
-      ...(quelle !== hash ? {datei: hash} : {}), seiten, vorschau: original ? await vorschau(doc) : null, gesichert: null};
+      ...(quelle !== hash ? {datei: hash} : {}), fuellen: !!(original && fuellen), seiten, vorschau: original ? await vorschau(doc) : null, gesichert: null};
     const puffer = original && original.buffer.slice(original.byteOffset, original.byteOffset + original.byteLength);
     try { await dokumentAnlegen(dok, puffer, notizen, bilder); }
     catch (e) { throw new Error(`${datei.name}: lässt sich nicht speichern (${e && e.message || e}).`); }
