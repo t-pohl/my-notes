@@ -8,7 +8,7 @@ import * as Editor from './editor.js';
 import {beimNeuladen} from './offline.js';
 import * as Geraetecode from './geraetecode.js';
 import * as Sicherung from './sicherung.js';
-import * as Bilder from './bilder.js';
+import './bilder.js';                 // Ablage fuer tinte/bild.js
 import {bilderAufraeumen} from './speicher.js';
 
 const bereit = new Promise(ok => addEventListener('DOMContentLoaded', ok, {once: true}));
@@ -47,7 +47,6 @@ bereit.then(() => {
   Editor.start(ordner => { location.hash = Start.ordnerHref(ordner); });
   Geraetecode.start();
   Sicherung.start();
-  Bilder.start();
 });
 // Bilder, die keine Notiz mehr braucht: nur beim Start (dann gibt es keinen Rueckgaengig-Verlauf, der sie zurueckholt)
 bilderAufraeumen().catch(err => console.warn('myNotes: Bilder nicht aufgeraeumt', err));

@@ -124,7 +124,7 @@ window.TafelFolien = {
   anzahl: () => seiten.length, folien: () => seiten.slice(), titel: f => `Seite ${seiten.indexOf(f) + 1}`,
   basis, cmBreite: f => (f && eintraege.has(f) ? cmVon(eintraege.get(f)) : 32), scroller: () => seiten[aktuell] || null,
   laenge: f => hoehe(f),             // Seitenhoehen der Seite (Plus-Seiten wachsen), fuer TafelStift.bildEinfuegen
-  // bild(id): Pixel eines eingefuegten Bilds, setzt bilder.js
+  // bildAblage setzt bilder.js, bild(id) (Pixel eines eingefuegten Bilds) tinte/bild.js
 };
 
 // Pfeiltasten, Bild auf/ab (Presenter), Pos1/Ende blaettern - nur, wenn der Editor zu sehen ist

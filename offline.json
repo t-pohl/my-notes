@@ -1,16 +1,16 @@
 {
- "version": "4c2815bc32d4878c",
+ "version": "5e637c2bf5809735",
  "dateien": [
   {
    "url": "",
-   "hash": "81ef0a17f4ad9aaf",
-   "bytes": 7296,
+   "hash": "5750fb0e3045cd1c",
+   "bytes": 7340,
    "art": "seite"
   },
   {
    "url": "app.css",
-   "hash": "1c96d64797fe2117",
-   "bytes": 14661,
+   "hash": "5260523a408f591b",
+   "bytes": 13463,
    "art": "datei"
   },
   {
@@ -39,14 +39,14 @@
   },
   {
    "url": "js/app.js",
-   "hash": "b8ec84f9e91424e7",
-   "bytes": 2429,
+   "hash": "10a44485a3c6e1a8",
+   "bytes": 2439,
    "art": "datei"
   },
   {
    "url": "js/bilder.js",
-   "hash": "6348a9e3a7d865c1",
-   "bytes": 11899,
+   "hash": "878475169b043870",
+   "bytes": 521,
    "art": "datei"
   },
   {
@@ -57,8 +57,8 @@
   },
   {
    "url": "js/export.js",
-   "hash": "079beeca285eae71",
-   "bytes": 23465,
+   "hash": "ee15ca36227d10fe",
+   "bytes": 23469,
    "art": "datei"
   },
   {
@@ -105,8 +105,8 @@
   },
   {
    "url": "js/seiten.js",
-   "hash": "faf9f6cc69d4be95",
-   "bytes": 6952,
+   "hash": "723828a374d63e34",
+   "bytes": 6978,
    "art": "datei"
   },
   {
@@ -117,8 +117,8 @@
   },
   {
    "url": "js/speicher.js",
-   "hash": "b69462e9a0be4506",
-   "bytes": 14380,
+   "hash": "5e7d56a450f4f2e0",
+   "bytes": 14404,
    "art": "datei"
   },
   {
@@ -137,6 +137,12 @@
    "url": "stil.css",
    "hash": "52f5d627a6d6d5d1",
    "bytes": 6229,
+   "art": "datei"
+  },
+  {
+   "url": "tinte/bild.js",
+   "hash": "78bddc22316cef38",
+   "bytes": 13106,
    "art": "datei"
   },
   {
@@ -195,8 +201,8 @@
   },
   {
    "url": "tinte/tinte.css",
-   "hash": "4789ce07ef0a4a81",
-   "bytes": 20022,
+   "hash": "5f6103b85d312889",
+   "bytes": 21445,
    "art": "datei"
   },
   {

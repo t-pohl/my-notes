@@ -19,7 +19,7 @@
 //               (Striche wie TafelStift sie haelt, Punkte als Anteile der Seite; Seiten ohne Striche: kein Eintrag.
 //               ocr: erkannte Handschrift wie TafelSchrift.sichern sie liefert; texte: daraus die Kaesten fuer die
 //               unsichtbare Textebene des Exports, in Anteilen der Seite wie die Striche - nur mit ocr)
-//               Ein Bild (bilder.js, "Bild einfügen") ist ein Eintrag der Striche: {bild: id, breite: 0,
+//               Ein Bild (tinte/bild.js, "Bild einfügen") ist ein Eintrag der Striche: {bild: id, breite: 0,
 //               pkte: [x0, y0, x1, y1]} (Ecken oben links und unten rechts), die Pixel liegen unter bilder.
 //   bilder     SHA-256 der Bilddatei -> {typ ('image/png' | 'image/jpeg'), daten (ArrayBuffer), breite, hoehe (px)}
 //               (seit Version 2; dasselbe Bild nur einmal; nicht mehr gebrauchte raeumt bilderAufraeumen() beim
@@ -235,7 +235,7 @@ export function notizenSchreiben(dokId, seiten) {
   }));
 }
 
-/* --- Bilder ("Bild einfügen", bilder.js) --- */
+/* --- Bilder ("Bild einfügen", tinte/bild.js ueber bilder.js) --- */
 export const bildHolen = id => tx('bilder', 'readonly', t => erledigt(t.objectStore('bilder').get(id)));
 export const bildSpeichern = ({id, ...b}) => tx('bilder', 'readwrite', async t => {
   const s = t.objectStore('bilder');

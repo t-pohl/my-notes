@@ -6,7 +6,7 @@
 //     Seite, aus /Rotate und dem sichtbaren Kasten (CropBox geschnitten mit der MediaBox, wie pdf.js)
 //   - Textmarker je Farbe als Form-XObject mit /Group /Transparency, deckend in TafelStift.markerFarbe, gezeichnet
 //     mit /BM /Multiply - wie die Markerebenen am Bildschirm: gleiche Farbe deckt sich nicht ab, Farben mischen sich
-//   - eingefuegte Bilder (bilder.js) als Bild-XObjects unter Textmarker und Schrift, jedes Bild einmal im PDF
+//   - eingefuegte Bilder (tinte/bild.js) als Bild-XObjects unter Textmarker und Schrift, jedes Bild einmal im PDF
 //   - Stiftstriche als kubische Kurven (TafelPdf.striche), unsichtbarer Text (GlyphLessFont, TafelPdf.text)
 // Plus-Seiten werden karierte Seiten (1 cm als Vektor wie .blatt-kariert), je beschriebene Seitenhoehe eine
 // PDF-Seite: max(1, ceil(groesstes y)).
