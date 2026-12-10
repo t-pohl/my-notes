@@ -1,16 +1,16 @@
 {
- "version": "969fc26760ded9cb",
+ "version": "541685d827b1a716",
  "dateien": [
   {
    "url": "",
-   "hash": "ac107d2133eb2190",
-   "bytes": 8355,
+   "hash": "9577ffa9283a2b18",
+   "bytes": 9017,
    "art": "seite"
   },
   {
    "url": "app.css",
-   "hash": "3883a6fbca195e96",
-   "bytes": 23383,
+   "hash": "37e82f252438f428",
+   "bytes": 25187,
    "art": "datei"
   },
   {
@@ -135,8 +135,8 @@
   },
   {
    "url": "js/start.js",
-   "hash": "ca50c36e9372052e",
-   "bytes": 28887,
+   "hash": "908c3f772b354763",
+   "bytes": 38519,
    "art": "datei"
   },
   {

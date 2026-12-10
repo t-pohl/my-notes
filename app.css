@@ -114,6 +114,24 @@ html { -webkit-tap-highlight-color: transparent; }
 .kachel-menue .loeschen { color: #b91c1c; }
 .kachel-menue .loeschen.sicher { background: #dc2626; color: #fff; }
 
+/* Auswahl mehrerer Kacheln (start.js, .mehrfach-an an .ansicht-start): statt der Knoepfe oben die Leiste, beim Scrollen
+   unter der .leiste stehend; an jeder Kachel ein Kreis oben rechts statt ⋯, gewaehlt gefuellt mit Haken und Rahmen. */
+.auswaehlen[hidden] { display: none; }
+.mehrfach-an .start-knoepfe, .mehrfach-an .kachel-menue-knopf, .mehrfach-an .kachel-menue { display: none; }
+.mehrfach-leiste { position: sticky; top: var(--leiste); z-index: 6; display: flex; flex-wrap: wrap; align-items: center;
+  gap: .6rem; margin: .2rem -.5rem 1rem; padding: .6rem .5rem; background: #f7f8fa; border-bottom: 1px solid #dbe2ea; }
+.mehrfach-leiste[hidden] { display: none; }
+.mehrfach-zahl { font-weight: 700; color: #1e3348; margin-right: auto; padding-left: .3rem; }
+.mehrfach-leiste .knopf:disabled { opacity: .45; cursor: default; }
+.mehrfach-loeschen { color: #b91c1c; }
+.mehrfach-loeschen.sicher { background: #dc2626; border-color: #dc2626; color: #fff; }
+.mehrfach-an .kacheln { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.mehrfach-an .kachel-huelle::after { content: ""; position: absolute; top: .55rem; right: .55rem; z-index: 3; width: 1.9rem;
+  height: 1.9rem; box-sizing: border-box; border-radius: 50%; border: 2px solid #fff; background: rgba(15, 23, 42, .28);
+  box-shadow: 0 1px 4px rgba(15, 23, 42, .35); pointer-events: none; }
+.mehrfach-an .kachel-huelle.gewaehlt::after { background: #135e66 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 1.2rem no-repeat; }
+.mehrfach-an .kachel-huelle.gewaehlt > a { outline: 3px solid #135e66; outline-offset: 3px; }
+
 /* Verschieben: Liste der Ordner */
 .ordner-wahl { position: fixed; inset: 0; z-index: 50; background: rgba(15, 23, 42, .35); display: flex; align-items: center;
   justify-content: center; padding: 1rem; }

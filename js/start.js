@@ -7,6 +7,8 @@
 // Der Knopf oben in der Leiste klappt sie zu einem schmalen Streifen ein und wieder aus (gemerkt in localStorage).
 // Farbe (ordner.farbe, farben.js): je Ordner im Menue der Kachel ("Farbe …": Vorgaben, Farbwaehler, Hexcode); faerbt
 // die Kacheln des Ordners, seiner Unterordner (ohne eigene Farbe) und ihrer Dokumente und die Eintraege der Seitenleiste.
+// Auswahl (wie Goodnotes): eine Kachel mit zwei Fingern halten oder "Auswählen" - dann waehlt ein Tipp Kacheln an und ab,
+// die Leiste oben verschiebt oder loescht alle gewaehlten auf einmal; "Fertig", Escape oder ein anderer Ordner beendet.
 // Welche Ansicht gilt, entscheidet app.js (Routen); hier zeigen(ordner).
 import * as S from './speicher.js';
 import {importieren, SchonDa} from './import.js';
@@ -36,6 +38,7 @@ export const ordnerHref = id => (id ? `#/ordner/${encodeURIComponent(id)}` : '#/
 
 // Ordner id (null: oberste Ebene) zeigen
 export async function zeigen(id) {
+  auswahlBeenden();
   ordner = id;
   await Promise.all([zeichnen(), letztesAnzeigen()]);
   speicherAnzeigen();
@@ -103,6 +106,8 @@ async function zeichnen() {
   }
   kacheln.innerHTML = html.join('\n');
   leer.hidden = html.length > 0;
+  auswahlKnopf.hidden = !html.length;
+  auswahlZeigen();
 }
 
 // Stand der NAS-Sicherung je Dokument (nur mit Geraete-Code), nach jedem Schritt der Sicherung neu
@@ -216,7 +221,11 @@ kacheln.addEventListener('click', async ev => {
 document.addEventListener('click', ev => {
   if (offenesMenue && !ev.target.closest('.kachel-huelle .kachel-menue, .kachel-menue-knopf')) menueZu();
 });
-document.addEventListener('keydown', ev => { if (ev.key === 'Escape') menueZu(); });
+document.addEventListener('keydown', ev => {
+  if (ev.key !== 'Escape') return;
+  if (!offenesMenue && !document.querySelector('.ordner-wahl')) auswahlBeenden();   // ein Fenster schliesst zuerst
+  menueZu();
+});
 
 // Loeschen braucht zwei Tipps (erster: rot "Wirklich löschen?"), wie "Notizen löschen" bei den Websites
 async function loeschen(art, id, knopf) {
@@ -339,6 +348,20 @@ async function verschieben(art, id) {
   if (!ding) return zeichnen();
   const jetzt = art === 'ordner' ? ding.eltern : ding.ordner;
   const gesperrt = new Set(art === 'ordner' ? [id, ...S.unterordner(alle, id).map(o => o.id)] : []);
+  const name = art === 'ordner' ? ding.name : ding.titel;
+  const ziel = await zielWaehlen(`„${name}“ verschieben nach`, alle, jetzt, gesperrt);
+  if (!ziel) return;
+  await nameFrei(art, name, ziel.id, id);
+  if (art === 'ordner') await S.ordnerAendern(id, {eltern: ziel.id});
+  else await S.dokumentAendern(id, {ordner: ziel.id});
+  melden(`„${name}“ verschoben nach „${zielName(alle, ziel.id)}“.`);
+  await zeichnen();
+}
+const zielName = (alle, id) => (id ? alle.find(o => o.id === id).name : WURZEL);
+
+// Fenster mit dem Ordnerbaum (alle: Liste aller Ordner); jetzt (dort liegt es schon) und gesperrt (Set) sind nicht
+// waehlbar. -> {id} (null: oberste Ebene) oder null (abgebrochen)
+function zielWaehlen(ueberschrift, alle, jetzt, gesperrt) {
   const zeilen = [];
   const ast = (eltern, tiefe) => {
     for (const o of alle.filter(x => x.eltern === eltern).sort((a, b) => sortierer.compare(a.name, b.name))) {
@@ -349,18 +372,11 @@ async function verschieben(art, id) {
   ast(null, 1);
   const liste = [{id: null, name: WURZEL, tiefe: 0}, ...zeilen].map(z => `<li><button type="button" data-ziel="${e(z.id ?? '')}"
       style="padding-left: ${.6 + z.tiefe * 1.2}rem"${z.id === jetzt || gesperrt.has(z.id) ? ' disabled' : ''}>📁 ${e(z.name)}</button></li>`);
-  const name = art === 'ordner' ? ding.name : ding.titel;
-  const ziel = await fenster(`<h2>„${e(name)}“ verschieben nach</h2><ul>${liste.join('')}</ul>
+  return fenster(`<h2>${e(ueberschrift)}</h2><ul>${liste.join('')}</ul>
       <div class="fenster-knoepfe"><button type="button" class="knopf abbrechen">Abbrechen</button></div>`, (f, zu) => {
     f.querySelector('.abbrechen').addEventListener('click', () => zu(null));
     for (const b of f.querySelectorAll('[data-ziel]')) b.addEventListener('click', () => zu({id: b.dataset.ziel || null}));
   });
-  if (!ziel) return;
-  await nameFrei(art, name, ziel.id, id);
-  if (art === 'ordner') await S.ordnerAendern(id, {eltern: ziel.id});
-  else await S.dokumentAendern(id, {ordner: ziel.id});
-  melden(`„${name}“ verschoben nach „${ziel.id ? alle.find(o => o.id === ziel.id).name : WURZEL}“.`);
-  await zeichnen();
 }
 
 // "Bildschirm füllen" eines Dokuments an/aus (der Export bleibt gleich: kein neuer Stand, keine neue Sicherung)
@@ -464,6 +480,197 @@ klappe.addEventListener('click', () => {
   klappeSetzen(zu);
   try { localStorage.setItem(KLAPPE_SCHLUESSEL, zu ? 'zu' : 'auf'); } catch { /* egal */ }
 });
+
+/* ------------------------------------------------------------ Auswahl mehrerer Kacheln */
+
+// Auswahlmodus wie in Goodnotes: eine Kachel mit zwei Fingern halten (oder "Auswählen") startet ihn. Dann waehlt ein
+// Tipp auf eine Kachel sie an oder ab (statt sie zu oeffnen), die Menues ⋯ sind weg, statt der Knoepfe oben steht die
+// Leiste "n ausgewählt · Alle auswählen · Verschieben … · Löschen · Fertig". Gewaehlt wird nur im gezeigten Ordner:
+// ein anderer Ordner, "Fertig" oder Escape beendet den Modus.
+const ansicht = $('.ansicht-start'), auswahlLeiste = $('.mehrfach-leiste'), auswahlZahl = $('.mehrfach-zahl');
+const auswahlKnopf = $('.auswaehlen'), alleKnopf = $('.mehrfach-alle');
+const auswahlVerschieben = $('.mehrfach-verschieben'), auswahlLoeschen = $('.mehrfach-loeschen');
+const HALTEN_MS = 450, RUHE_PX = 12, KLICK_SPERRE_MS = 350, SPERRE_HOECHSTENS_MS = 3000;
+let auswahl = null;           // Map "art:id" -> {art, id} der gewaehlten Kacheln im Auswahlmodus, sonst null
+let klickSperre = 0;          // bis dahin keine Klicks auf Kacheln (Halten mit zwei Fingern: bis kurz nach dem Loslassen)
+const schluessel = h => `${h.dataset.art}:${h.dataset.id}`;
+
+function auswahlStarten() {
+  if (auswahl) return;
+  menueZu();
+  auswahl = new Map();
+  ansicht.classList.add('mehrfach-an');
+  auswahlLeiste.hidden = false;
+  auswahlZeigen();
+}
+
+function auswahlBeenden() {
+  if (!auswahl) return;
+  auswahl = null;
+  ansicht.classList.remove('mehrfach-an');
+  auswahlLeiste.hidden = true;
+  loeschenZurueck();
+  for (const h of kacheln.querySelectorAll('.kachel-huelle.gewaehlt')) h.classList.remove('gewaehlt');
+}
+
+// Haken an den Kacheln und die Leiste nach der Auswahl; Gewaehltes, das es nicht mehr gibt, faellt heraus
+function auswahlZeigen() {
+  if (!auswahl) return;
+  const da = new Set();
+  for (const h of kacheln.querySelectorAll('.kachel-huelle')) {
+    const k = schluessel(h);
+    da.add(k);
+    h.classList.toggle('gewaehlt', auswahl.has(k));
+  }
+  for (const k of auswahl.keys()) if (!da.has(k)) auswahl.delete(k);
+  const n = auswahl.size;
+  auswahlZahl.textContent = n ? `${n} ausgewählt` : 'Kacheln antippen';
+  alleKnopf.textContent = n && n === da.size ? 'Keine auswählen' : 'Alle auswählen';
+  alleKnopf.disabled = !da.size;
+  auswahlVerschieben.disabled = auswahlLoeschen.disabled = !n;
+  loeschenZurueck();
+}
+
+function waehlen(h, an) {
+  const k = schluessel(h);
+  if (an) auswahl.set(k, {art: h.dataset.art, id: h.dataset.id});
+  else auswahl.delete(k);
+  auswahlZeigen();
+}
+
+// Im Auswahlmodus oeffnet ein Tipp nichts, er waehlt an oder ab (Erfassungsphase: vor dem Menue-Handler oben)
+kacheln.addEventListener('click', ev => {
+  if (!auswahl && Date.now() > klickSperre) return;
+  const h = ev.target.closest('.kachel-huelle');
+  if (!h) return;
+  ev.preventDefault();
+  ev.stopPropagation();
+  if (auswahl && Date.now() > klickSperre) waehlen(h, !auswahl.has(schluessel(h)));
+}, true);
+
+// Zwei Finger auf einer Kachel, still gehalten (HALTEN_MS, hoechstens RUHE_PX bewegt): Auswahlmodus mit dieser Kachel.
+// Bewegen (Scrollen, Zoomen), ein dritter Finger oder Loslassen bricht ab. Der Pencil zaehlt nicht als Finger.
+let halten = null;            // {start: Map Finger -> [x, y], uhr}
+function haltenAbbrechen() {
+  if (!halten) return;
+  clearTimeout(halten.uhr);
+  halten = null;
+}
+const finger = ev => [...ev.touches].filter(t => t.touchType !== 'stylus');
+kacheln.addEventListener('touchstart', ev => {
+  haltenAbbrechen();
+  const f = finger(ev);
+  if (f.length !== 2 || ev.touches.length !== 2) return;
+  const h = f.map(t => t.target instanceof Element && t.target.closest('.kachel-huelle')).find(Boolean);
+  if (!h || ev.target.closest('.kachel-menue')) return;
+  halten = {start: new Map(f.map(t => [t.identifier, [t.clientX, t.clientY]])), uhr: setTimeout(() => {
+    halten = null;
+    if (!h.isConnected) return;
+    auswahlStarten();
+    klickSperre = Date.now() + SPERRE_HOECHSTENS_MS;   // kein Klick beim Loslassen, der sie wieder abwaehlt (touchend)
+    waehlen(h, true);
+  }, HALTEN_MS)};
+}, {passive: true});
+kacheln.addEventListener('touchmove', ev => {
+  if (!halten) return;
+  for (const t of ev.touches) {
+    const s = halten.start.get(t.identifier);
+    if (!s || Math.hypot(t.clientX - s[0], t.clientY - s[1]) > RUHE_PX) { haltenAbbrechen(); return; }
+  }
+}, {passive: true});
+// am document: auch wenn die Kachel unter den Fingern inzwischen neu gezeichnet wurde
+for (const typ of ['touchend', 'touchcancel']) {
+  document.addEventListener(typ, ev => {
+    haltenAbbrechen();
+    if (!ev.touches.length) klickSperre = Math.min(klickSperre, Date.now() + KLICK_SPERRE_MS);
+  }, {passive: true});
+}
+addEventListener('scroll', haltenAbbrechen, {passive: true});
+
+// Gewaehltes mit Namen, in der Reihenfolge der Kacheln (erst Ordner, dann Dokumente);
+// -> {alle (alle Ordner), doks (alle Dokumente), dinge: [{art, id, name}]}
+async function auswahlDinge() {
+  const [alle, doks] = await Promise.all([S.ordnerAlle(), S.dokumenteAlle()]);
+  const dinge = [];
+  for (const h of kacheln.querySelectorAll('.kachel-huelle.gewaehlt')) {
+    const {art, id} = h.dataset;
+    const ding = art === 'ordner' ? alle.find(o => o.id === id) : doks.find(d => d.id === id);
+    if (ding) dinge.push({art, id, name: art === 'ordner' ? ding.name : ding.titel});
+  }
+  return {alle, doks, dinge};
+}
+// "2 Ordner und 3 Dokumente", "1 Dokument" (ein einziges: mit Namen)
+function wasText(dinge) {
+  if (dinge.length === 1) return `„${dinge[0].name}“`;
+  const nO = dinge.filter(d => d.art === 'ordner').length, nD = dinge.length - nO;
+  return [nO && zahl(nO, 'Ordner', 'Ordner'), nD && zahl(nD, 'Dokument', 'Dokumente')].filter(Boolean).join(' und ');
+}
+
+function loeschenZurueck() {
+  auswahlLoeschen.classList.remove('sicher');
+  auswahlLoeschen.textContent = 'Löschen';
+}
+
+// Loeschen braucht zwei Tipps wie im Menue: der erste nennt, was weg waere (bei Ordnern mit allem darin)
+async function auswahlLoeschenKlick() {
+  const {alle, doks, dinge} = await auswahlDinge();
+  if (!auswahl || !dinge.length) return auswahlZeigen();
+  if (!auswahlLoeschen.classList.contains('sicher')) {
+    const ordnerIds = dinge.filter(d => d.art === 'ordner').flatMap(d => [d.id, ...S.unterordner(alle, d.id).map(o => o.id)]);
+    const drin = doks.filter(d => ordnerIds.includes(d.ordner)).length;
+    const nD = dinge.filter(d => d.art === 'dok').length;
+    const mit = ordnerIds.length > dinge.length - nD || drin
+      ? ` mit Inhalt (insgesamt ${zahl(drin + nD, 'Dokument', 'Dokumente')})` : '';
+    auswahlLoeschen.classList.add('sicher');
+    auswahlLoeschen.textContent = `${wasText(dinge)}${mit} löschen?`;
+    setTimeout(() => { if (auswahlLoeschen.classList.contains('sicher')) loeschenZurueck(); }, SICHER_MS);
+    return;
+  }
+  loeschenZurueck();
+  for (const d of dinge) {
+    if (d.art === 'ordner') await S.ordnerLoeschen(d.id);
+    else await S.dokumentLoeschen(d.id);
+  }
+  auswahlBeenden();
+  melden(`${wasText(dinge)} gelöscht.`);
+  await zeichnen();
+  speicherAnzeigen();
+}
+
+// Alles Gewaehlte in einen Ordner; ist dort ein Name schon vergeben, wird nichts verschoben
+async function auswahlVerschiebenKlick() {
+  loeschenZurueck();
+  const {alle, dinge} = await auswahlDinge();
+  if (!auswahl || !dinge.length) return auswahlZeigen();
+  const gesperrt = new Set(dinge.filter(d => d.art === 'ordner')
+    .flatMap(d => [d.id, ...S.unterordner(alle, d.id).map(o => o.id)]));
+  const ziel = await zielWaehlen(`${wasText(dinge)} verschieben nach`, alle, ordner, gesperrt);
+  if (!ziel) return;
+  const fehler = [];
+  for (const d of dinge) await nameFrei(d.art, d.name, ziel.id, d.id).catch(err => fehler.push(err.message || String(err)));
+  if (fehler.length) throw new Error(`Nichts verschoben: ${fehler.join(' ')}`);
+  for (const d of dinge) {
+    if (d.art === 'ordner') await S.ordnerAendern(d.id, {eltern: ziel.id});
+    else await S.dokumentAendern(d.id, {ordner: ziel.id});
+  }
+  auswahlBeenden();
+  melden(`${wasText(dinge)} verschoben nach „${zielName(alle, ziel.id)}“.`);
+  await zeichnen();
+}
+
+const mitMeldung = arbeit => () => arbeit().catch(err => melden(err.message || String(err), true));
+auswahlKnopf.addEventListener('click', () => { melden(''); auswahlStarten(); });
+$('.mehrfach-fertig').addEventListener('click', auswahlBeenden);
+alleKnopf.addEventListener('click', () => {
+  const alleDa = auswahl.size && alleKnopf.textContent === 'Keine auswählen';
+  for (const h of kacheln.querySelectorAll('.kachel-huelle')) {
+    if (alleDa) auswahl.delete(schluessel(h));
+    else auswahl.set(schluessel(h), {art: h.dataset.art, id: h.dataset.id});
+  }
+  auswahlZeigen();
+});
+auswahlLoeschen.addEventListener('click', mitMeldung(auswahlLoeschenKlick));
+auswahlVerschieben.addEventListener('click', mitMeldung(auswahlVerschiebenKlick));
 
 /* ------------------------------------------------------------ Import (Knopf und Ziehen) */
 
