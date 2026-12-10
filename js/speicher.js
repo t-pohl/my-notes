@@ -2,7 +2,8 @@
 // Tafelbilder laeuft fuer den ganzen Origin t-pohl.github.io). Kein Ablaufdatum.
 // Binaeres als ArrayBuffer, nie als Blob: WebKit kann Blobs in fluechtigen Sitzungen (privates Surfen, Playwright)
 // nicht ablegen ("Error preparing Blob/File data to be stored in object store").
-//   ordner     {id, name, eltern (id | null = oberste Ebene), erstellt}
+//   ordner     {id, name, eltern (id | null = oberste Ebene), erstellt,
+//               favorit? (true: steht in der Seitenleiste "Favoriten" der Startseite, start.js)}
 //   dokumente  {id, titel (je Ordner eindeutig), ordner (id | null), erstellt, geaendert,
 //               quelle (SHA-256 des Originals; null: leere Notiz ohne PDF, nur Plus-Seiten, "＋ Notiz"),
 //               bytes (Groesse des Originals, 0 ohne),
@@ -25,7 +26,7 @@
 //               (seit Version 2; dasselbe Bild nur einmal; nicht mehr gebrauchte raeumt bilderAufraeumen() beim
 //               Start weg - nie waehrend des Bearbeitens: Rueckgaengig kann ein geloeschtes Bild zurueckholen)
 //   sitzung    Schluessel -> Wert ('editor': {offen: [{id, seite}], aktiv}; 'sicherung': sicherung.js)
-// Nach jeder Aenderung an Ordnern, Dokumenten oder Notizen (nicht: Sitzung, Sicherungsvermerk) das Ereignis
+// Nach jeder Aenderung an Ordnern, Dokumenten oder Notizen (nicht: Sitzung, Sicherungsvermerk, Favorit) das Ereignis
 // 'mynotes-ablage' am document: die NAS-Sicherung wartet auf Ruhe.
 const NAME = 'mynotes', VERSION = 2;
 let verbindung = null;
@@ -85,14 +86,16 @@ export async function ordnerAnlegen(name, eltern = null) {
   await tx('ordner', 'readwrite', t => erledigt(t.objectStore('ordner').add(o)));
   return o;
 }
+// Favorit an/aus aendert nichts, was die NAS-Sicherung sichert: kein Ereignis
 export async function ordnerAendern(id, felder) {
-  return melden(tx('ordner', 'readwrite', async t => {
+  const arbeit = tx('ordner', 'readwrite', async t => {
     const s = t.objectStore('ordner'), o = await erledigt(s.get(id));
     if (!o) throw new Error('Ordner gibt es nicht mehr.');
     Object.assign(o, felder);
     await erledigt(s.put(o));
     return o;
-  }));
+  });
+  return Object.keys(felder).every(k => k === 'favorit') ? arbeit : melden(arbeit);
 }
 // Alle Unterordner (rekursiv) eines Ordners, aus der Liste aller Ordner
 export function unterordner(alle, id) {

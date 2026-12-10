@@ -21,6 +21,11 @@ if (/^#\/dok\//.test(location.hash)) document.documentElement.classList.add('im-
 <body>
 <div class="ansicht-start">
   <header class="leiste"><a class="marke" href="#/"><span class="marke-name">myNotes</span><span class="marke-punkt">.</span></a></header>
+  <div class="start-rumpf">
+  <nav class="favoriten" aria-label="Favoriten" hidden>
+    <h2 class="favoriten-titel">Favoriten</h2>
+    <ul class="favoriten-liste"></ul>
+  </nav>
   <main>
     <nav class="krumen" aria-label="Ordnerpfad"></nav>
     <h1 class="ordner-titel">Meine Notizen</h1>
@@ -63,6 +68,7 @@ if (/^#\/dok\//.test(location.hash)) document.documentElement.classList.add('im-
         Wichtiges als PDF exportieren: Ein exportiertes PDF lässt sich wieder importieren und weiterbearbeiten.</p>
     </section>
   </main>
+  </div>
 </div>
 <div class="ziehen-hinweis" hidden>PDFs hier loslassen zum Importieren</div>
 <div class="ansicht-editor">

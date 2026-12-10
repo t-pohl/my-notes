@@ -20,13 +20,39 @@ html { -webkit-tap-highlight-color: transparent; }
 .fuellen-wahl { display: inline-flex; align-items: center; gap: .4rem; color: #1e3348; font-weight: 600; cursor: pointer;
   -webkit-user-select: none; user-select: none; padding: 0 .3rem; }
 .fuellen-wahl input { width: 1.15rem; height: 1.15rem; margin: 0; accent-color: #135e66; cursor: pointer; }
-.kachel-menue .fuellen-umschalten::before { content: "✓"; display: inline-block; width: 1.2em; visibility: hidden; }
-.kachel-menue .fuellen-umschalten[aria-checked=true]::before { visibility: visible; }
+.kachel-menue .schalter::before { content: "✓"; display: inline-block; width: 1.2em; visibility: hidden; }
+.kachel-menue .schalter[aria-checked=true]::before { visibility: visible; }
 .importieren input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 .knopf:focus-visible, .importieren:focus-within { outline: 3px solid #4fe0dc; outline-offset: 2px; }
 .start-meldung { margin: -.4rem 0 1rem; color: #0f5132; }
 .start-meldung.fehler { color: #b91c1c; }
 .leer { color: #64748b; }
+
+/* Seitenleiste "Favoriten" links (start.js, nur mit Favoriten): eine Liste, bleibt beim Scrollen unter der Leiste
+   stehen (top: Hoehe der .leiste). Schmal (iPhone): ueber dem Inhalt. Zeilen mindestens 44 px hoch (Finger). */
+.start-rumpf { display: flex; align-items: flex-start; }
+.start-rumpf > main { flex: 1 1 auto; min-width: 0; }
+.favoriten { flex: none; width: 14rem; box-sizing: border-box; position: sticky;
+  top: calc(max(.8rem, env(safe-area-inset-top)) + 2.4rem); max-height: calc(100vh - 3rem); overflow-y: auto;
+  padding: 1.6rem .4rem 1.5rem 1rem; }
+.favoriten[hidden] { display: none; }
+.favoriten-titel { font-size: .78rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: #64748b;
+  margin: .35rem .7rem .5rem; }
+.favoriten-liste { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .15rem; }
+.favorit { display: flex; align-items: center; gap: .6rem; min-height: 2.75rem; padding: .45rem .7rem; border-radius: 10px;
+  color: #1e3348; text-decoration: none; font-weight: 600; line-height: 1.25; }
+.favorit svg { flex: none; color: #135e66; }
+.favorit-text { display: flex; flex-direction: column; min-width: 0; }
+.favorit-name { overflow-wrap: anywhere; }
+.favorit-ort { font-size: .8rem; font-weight: 400; color: #64748b; }
+.favorit[aria-current=page] { background: #135e66; color: #fff; }
+.favorit[aria-current=page] svg, .favorit[aria-current=page] .favorit-ort { color: #d7e6ea; }
+@media (hover: hover) { .favorit:hover:not([aria-current]) { background: #e6ecf0; } }
+.favorit:focus-visible { outline: 3px solid #4fe0dc; outline-offset: 1px; }
+@media (max-width: 640px) {
+  .start-rumpf { flex-direction: column; align-items: stretch; }
+  .favoriten { position: static; width: auto; max-height: none; padding: 1rem 1rem 0; }
+}
 
 /* Kacheln: Ordner wie die Stufen-Kacheln, Dokumente mit Vorschau der ersten Seite */
 .kachel-huelle > .stufen-kachel, .kachel-huelle > .feld-kachel { flex: 1; }

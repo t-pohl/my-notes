@@ -2,6 +2,8 @@
 // Krumenpfad, "+ Ordner", "+ Notiz" (leere karierte Notiz, A4 hoch), "PDF importieren" (auch per Ziehen), je Kachel ein Menue: Umbenennen, Verschieben, Loeschen.
 // "Bildschirm fuellen" (dok.fuellen, seiten.js): Haekchen neben dem Import fuer neue PDFs (voreingestellt an, gemerkt in
 // localStorage), je PDF-Dokument im Menue der Kachel umschaltbar.
+// Favoriten (ordner.favorit): je Ordner im Menue der Kachel an/aus; links eine Seitenleiste mit allen Favoriten
+// (alphabetisch, ein Tipp oeffnet den Ordner), nur wenn es welche gibt. Im Editor nicht (die Startseite ist dann weg).
 // Welche Ansicht gilt, entscheidet app.js (Routen); hier zeigen(ordner).
 import * as S from './speicher.js';
 import {importieren, SchonDa} from './import.js';
@@ -14,6 +16,7 @@ import {mitStiftOeffnen} from './editor.js';
 const $ = sel => document.querySelector(sel);
 const kacheln = $('.kacheln'), krumen = $('.krumen'), titel = $('.ordner-titel'), leer = $('.leer');
 const meldungZeile = $('.start-meldung'), speicherZeile = $('.speicher-status');
+const favoriten = $('.favoriten'), favoritenListe = $('.favoriten-liste');
 const WURZEL = 'Meine Notizen', NAME_MAX = 120, SICHER_MS = 4000, NOTIZ = 'Notiz';
 let ordner = null;            // aktueller Ordner (id) oder null
 let zeichnung = 0;            // laufende Nummer: nur die juengste Darstellung schreibt ins DOM
@@ -67,6 +70,7 @@ async function zeichnen() {
   krumen.hidden = !pfad.length;
   titel.textContent = hier ? hier.name : WURZEL;
   document.title = hier ? `${hier.name} · myNotes` : 'myNotes';
+  favoritenZeichnen(alle);
 
   const unter = alle.filter(o => o.eltern === ordner).sort((a, b) => sortierer.compare(a.name, b.name));
   const dokHier = doks.filter(d => d.ordner === ordner).sort((a, b) => sortierer.compare(a.titel, b.titel));
@@ -76,13 +80,14 @@ async function zeichnen() {
   for (const o of unter) {
     const nO = alle.filter(x => x.eltern === o.id).length, nD = doks.filter(d => d.ordner === o.id).length;
     const sub = [nO && zahl(nO, 'Ordner', 'Ordner'), zahl(nD, 'Dokument', 'Dokumente')].filter(Boolean).join(' · ');
-    html.push(huelle('ordner', o.id, o.name, null, `<a class="stufen-kachel ordner-kachel" href="${ordnerHref(o.id)}">
+    html.push(huelle('ordner', o.id, o.name, {klasse: 'favorit-umschalten', text: 'Favorit', an: !!o.favorit}, `<a class="stufen-kachel ordner-kachel" href="${ordnerHref(o.id)}">
         <span class="stufen-kachel-titel">${e(o.name)}</span><span class="stufen-kachel-sub">${sub}</span></a>`));
   }
   for (const d of dokHier) {
     const url = d.vorschau ? URL.createObjectURL(new Blob([d.vorschau], {type: 'image/jpeg'})) : '';
     if (url) bildUrls.push(url);
-    html.push(huelle('dok', d.id, d.titel, d.quelle ? !!d.fuellen : null, `<a class="feld-kachel dok-kachel" href="#/dok/${encodeURIComponent(d.id)}">
+    const schalter = d.quelle ? {klasse: 'fuellen-umschalten', text: 'Bildschirm füllen', an: !!d.fuellen} : null;
+    html.push(huelle('dok', d.id, d.titel, schalter, `<a class="feld-kachel dok-kachel" href="#/dok/${encodeURIComponent(d.id)}">
         <span class="dok-vorschau${url || (d.quelle && d.seiten[0].art !== 'neu') ? '' : ' dok-vorschau-kariert'}"${url ? ` style="background-image: url('${url}')"` : ''}></span>
         <span class="dok-text"><span class="feld-kachel-titel">${e(d.titel)}</span>
         <span class="feld-kachel-text">${zahl(d.seiten.length, 'Seite', 'Seiten')} · ${datum(d.geaendert)}</span>
@@ -109,16 +114,33 @@ async function markenAktualisieren() {
 }
 document.addEventListener('mynotes-sicherung', () => { markenAktualisieren().catch(() => {}); });
 
-// fuellen: true/false (Dokument mit PDF: Eintrag "Bildschirm füllen" im Menue) oder null (kein Eintrag)
-function huelle(art, id, name, fuellen, kachel) {
+// Seitenleiste "Favoriten": alle Ordner mit favorit, alphabetisch; der aktuelle Ordner ist markiert. Gibt es zwei
+// Favoriten mit demselben Namen, steht darunter, in welchem Ordner sie liegen.
+const ORDNER_BILD = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M3.5 6.5a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2v8.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>';
+function favoritenZeichnen(alle) {
+  const ortVon = o => { const el = alle.find(x => x.id === o.eltern); return el ? el.name : WURZEL; };
+  const favs = alle.filter(o => o.favorit)
+    .sort((a, b) => sortierer.compare(a.name, b.name) || sortierer.compare(ortVon(a), ortVon(b)));
+  favoriten.hidden = !favs.length;
+  favoritenListe.innerHTML = favs.map(o => {
+    const doppelt = favs.some(x => x !== o && gleich(x.name, o.name));
+    const ort = doppelt ? `<span class="favorit-ort">in ${e(ortVon(o))}</span>` : '';
+    return `<li><a class="favorit" href="${ordnerHref(o.id)}"${o.id === ordner ? ' aria-current="page"' : ''}>${ORDNER_BILD}
+      <span class="favorit-text"><span class="favorit-name">${e(o.name)}</span>${ort}</span></a></li>`;
+  }).join('');
+}
+
+// schalter: Eintrag mit Haekchen im Menue ({klasse, text, an}: Ordner "Favorit", Dokument mit PDF "Bildschirm
+// füllen") oder null (keiner)
+function huelle(art, id, name, schalter, kachel) {
   return `<div class="kachel-huelle" data-art="${art}" data-id="${e(id)}">${kachel}
       <button type="button" class="kachel-menue-knopf" aria-haspopup="true" aria-expanded="false"
         aria-label="Optionen für „${e(name)}“">⋯</button>
       <div class="kachel-menue" role="menu" hidden>
         <button type="button" role="menuitem" class="umbenennen">Umbenennen</button>
         <button type="button" role="menuitem" class="verschieben">Verschieben …</button>
-        ${fuellen === null ? '' : `<button type="button" role="menuitemcheckbox" class="fuellen-umschalten"
-          aria-checked="${fuellen}">Bildschirm füllen</button>`}
+        ${schalter ? `<button type="button" role="menuitemcheckbox" class="schalter ${schalter.klasse}"
+          aria-checked="${schalter.an}">${e(schalter.text)}</button>` : ''}
         <button type="button" role="menuitem" class="loeschen">Löschen</button>
       </div></div>`;
 }
@@ -174,6 +196,7 @@ kacheln.addEventListener('click', async ev => {
     if (knopf.classList.contains('umbenennen')) { menueZu(); await umbenennen(art, id); }
     else if (knopf.classList.contains('verschieben')) { menueZu(); await verschieben(art, id); }
     else if (knopf.classList.contains('fuellen-umschalten')) { menueZu(); await fuellenUmschalten(id, knopf); }
+    else if (knopf.classList.contains('favorit-umschalten')) { menueZu(); await favoritUmschalten(id); }
     else if (knopf.classList.contains('loeschen')) await loeschen(art, id, knopf);
   } catch (err) {
     melden(err.message || String(err), true);
@@ -337,6 +360,16 @@ async function fuellenUmschalten(id, knopf) {
   await S.dokumentAendern(id, {fuellen: an});
   knopf.setAttribute('aria-checked', String(an));
   melden(`„${dok.titel}“: Bildschirm füllen ${an ? 'an' : 'aus'}.`);
+}
+
+// Ordner als Favorit an/aus: Seitenleiste und Haekchen im Menue neu
+async function favoritUmschalten(id) {
+  const o = await S.ordnerHolen(id);
+  if (!o) return zeichnen();
+  const an = !o.favorit;
+  await S.ordnerAendern(id, {favorit: an});
+  melden(an ? `„${o.name}“ steht jetzt in den Favoriten.` : `„${o.name}“ ist kein Favorit mehr.`);
+  await zeichnen();
 }
 
 /* ------------------------------------------------------------ Import (Knopf und Ziehen) */
