@@ -235,6 +235,20 @@ export function notizenSchreiben(dokId, seiten) {
   }));
 }
 
+// Eine Seite aus einem Dokument nehmen (Minus im Editor): Felder des Dokuments setzen (seiten: die Liste ohne sie,
+// vorschau?), ihre Notizen loeschen, als geaendert vermerken, in einem Schritt. Ihre Bilder raeumt
+// bilderAufraeumen() beim naechsten Start weg. -> false, wenn es das Dokument nicht mehr gibt
+export function seiteLoeschen(dokId, seitenId, felder) {
+  return melden(tx(['dokumente', 'notizen'], 'readwrite', async t => {
+    const d = t.objectStore('dokumente'), dok = await erledigt(d.get(dokId));
+    if (!dok) return false;
+    Object.assign(dok, felder, {geaendert: Date.now()});
+    await erledigt(d.put(dok));
+    await erledigt(t.objectStore('notizen').delete([dokId, seitenId]));
+    return true;
+  }));
+}
+
 /* --- Bilder ("Bild einfügen", tinte/bild.js ueber bilder.js) --- */
 export const bildHolen = id => tx('bilder', 'readonly', t => erledigt(t.objectStore('bilder').get(id)));
 export const bildSpeichern = ({id, ...b}) => tx('bilder', 'readwrite', async t => {

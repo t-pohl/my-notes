@@ -24,8 +24,9 @@ function istPdf(bytes) {               // %PDF- in den ersten 1024 Bytes (manche
   return kopf.includes('%PDF-');
 }
 
-async function vorschau(doc) {
-  const seite = await doc.getPage(1);
+// Vorschau fuer die Kachel: JPEG der Seite nummer (1 = erste) des PDFs. -> ArrayBuffer oder null
+export async function vorschau(doc, nummer = 1) {
+  const seite = await doc.getPage(nummer);
   const v1 = seite.getViewport({scale: 1}), v = seite.getViewport({scale: VORSCHAU_BREITE / v1.width});
   const c = document.createElement('canvas');
   c.width = Math.round(v.width); c.height = Math.round(v.height);

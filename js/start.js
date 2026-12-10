@@ -83,7 +83,7 @@ async function zeichnen() {
     const url = d.vorschau ? URL.createObjectURL(new Blob([d.vorschau], {type: 'image/jpeg'})) : '';
     if (url) bildUrls.push(url);
     html.push(huelle('dok', d.id, d.titel, d.quelle ? !!d.fuellen : null, `<a class="feld-kachel dok-kachel" href="#/dok/${encodeURIComponent(d.id)}">
-        <span class="dok-vorschau${d.quelle ? '' : ' dok-vorschau-kariert'}"${url ? ` style="background-image: url('${url}')"` : ''}></span>
+        <span class="dok-vorschau${url || (d.quelle && d.seiten[0].art !== 'neu') ? '' : ' dok-vorschau-kariert'}"${url ? ` style="background-image: url('${url}')"` : ''}></span>
         <span class="dok-text"><span class="feld-kachel-titel">${e(d.titel)}</span>
         <span class="feld-kachel-text">${zahl(d.seiten.length, 'Seite', 'Seiten')} · ${datum(d.geaendert)}</span>
         ${markeHtml(d, alle)}</span></a>`));

@@ -109,6 +109,16 @@ export function einhaengen(f) {
   zeige(aktuell + 1);
 }
 
+// Seite herausnehmen (Minus, nie die letzte) und die naechste zeigen, nach der letzten Seite die vorige
+export function herausnehmen(f) {
+  const i = seiten.indexOf(f);
+  if (i < 0 || seiten.length < 2) return;
+  seiten.splice(i, 1);
+  f.remove();
+  aktuell = -1;                     // Nummer und Marke neu, auch wenn die Nummer gleich bleibt
+  zeige(Math.min(i, seiten.length - 1));
+}
+
 export function zeige(n, art = 'mitte') {
   if (!seiten.length) return;
   const alt = aktuell;

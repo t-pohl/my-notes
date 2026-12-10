@@ -1,6 +1,6 @@
 // Editor von myNotes: Kopfzeile wie bei den Tafelbildern (tinte/), aber die Reiter sind die offenen Dokumente (Titel
-// und x), links der Home-Knopf (zur Ordneransicht, die Reiter bleiben offen), rechts Stift, Laser, Plus und Export
-// (TafelDialog: "Alle Seiten" oder "Nur diese Seite", export.js).
+// und x), links der Home-Knopf (zur Ordneransicht, die Reiter bleiben offen), rechts Stift, Laser, Plus, Minus
+// (minus.js: aktuelle Seite loeschen) und Export (TafelDialog: "Alle Seiten" oder "Nur diese Seite", export.js).
 // Ein Reiter haelt seine Seiten-Elemente, auch wenn ein anderer aktiv ist: Striche und Rueckgaengig-Verlauf
 // ueberstehen den Wechsel. Gezeichnet (pdf.js) wird nur im aktiven Dokument (render.js), geladen ist nur dessen PDF.
 // Gespeichert wird wie bei TafelSpeicher: 0,4 s nach jeder Aenderung (tafel-schrift, tafel-ocr) und sofort beim
@@ -14,7 +14,8 @@ import * as S from './speicher.js';
 import * as Seiten from './seiten.js';
 import * as Render from './render.js';
 import {oeffnen} from './pdf.js';
-import {groessenNachtragen} from './import.js';
+import {groessenNachtragen, vorschau} from './import.js';
+import * as Minus from './minus.js';
 import {exportieren, dateiname} from './export.js';
 
 const SPEICHERN_MS = 400, SITZUNG_MS = 300;
@@ -27,6 +28,7 @@ let geladen = null;               // PDF des aktiven Reiters: {id, aufgabe, doc}
 let wahl = 0;                     // laufende Nummer: nur die juengste Aktivierung zeigt etwas
 let reiterLeiste = null, sitzungGelesen = null, verlassen = () => {};
 let stiftFuer = null;             // Dokument, das beim naechsten Zeigen mit Stift an aufgeht (neue Notiz)
+let minusMenue = {zu() {}};       // Rueckfrage des Minus-Knopfs (minus.js)
 const reiterVon = new WeakMap();  // Seiten-Element -> Reiter
 const T = () => window.TafelStift, L = () => window.TafelLaser, SCHRIFT = () => window.TafelSchrift;
 const dokHref = (id, seite) => `#/dok/${encodeURIComponent(id)}${seite ? `/${seite + 1}` : ''}`;
@@ -239,6 +241,32 @@ async function plus(format) {
   await S.dokumentAendern(r.id, {seiten: r.dok.seiten, geaendert: Date.now()});
 }
 
+// Minus (minus.js, nach der Rueckfrage): die aktuelle Seite samt Strichen, Verlauf und Handschrift aus dem Dokument
+// nehmen, die naechste zeigen (nach der letzten die vorige). Nie die einzige Seite. Geschrieben wird in der Kette
+// des Speicherns: Striche der Seite, die gerade noch geschrieben werden, liegen dann schon da und gehen mit weg.
+// War es die erste Seite, bekommt die Kachel eine neue Vorschau (karierte Seite: keine, die Kachel zeigt Karo).
+async function minus() {
+  const r = aktiv;
+  if (!r || !r.seiten || r.seiten.length < 2 || !sichtbar()) return;
+  const n = Seiten.aktuelleNummer(), f = r.seiten[n], doc = geladen && geladen.id === r.id ? geladen.doc : null;
+  schmutzig.delete(f);
+  Render.freigeben(f);
+  T().entfernen(f);
+  Seiten.herausnehmen(f);
+  reiterVon.delete(f);
+  r.seiten = Seiten.alle();
+  r.dok.seiten = r.seiten.map(Seiten.eintrag);
+  const felder = {seiten: r.dok.seiten}, erste = r.dok.seiten[0];
+  kette = kette.then(async () => {
+    if (n === 0 && r.dok.quelle) {
+      try { felder.vorschau = erste.art === 'quelle' && doc ? await vorschau(doc, erste.index + 1) : null; }
+      catch (err) { console.warn('myNotes: keine neue Vorschau', err); }
+    }
+    await S.seiteLoeschen(r.id, f.dataset.seite, felder);
+  }).catch(err => melden(`Seite nicht gelöscht: ${err.message || err}`));
+  return kette;
+}
+
 async function schliessen(r) {
   await speichern();
   const i = reiter.indexOf(r);
@@ -318,6 +346,7 @@ export async function ausblenden() {
   if (!sichtbar()) return;
   if (T() && T().an()) T().schalten(false);
   if (L() && L().an()) L().schalten(false);
+  minusMenue.zu();
   wurzel.classList.remove('im-editor');
   if (aktiv && aktiv.seiten) aktiv.seiten.forEach(Render.freigeben);
   melden('');
@@ -363,6 +392,7 @@ export function start(zurueck) {
       erstellen: exportErstellen,
     });
   }
+  minusMenue = Minus.einrichten(minus);   // nach dem Export-Knopf (tinte/dialog.js): Minus kommt zwischen Plus und ihn
   const bereich = document.querySelector('main.folien');
   let uhr = 0;
   new ResizeObserver(() => { clearTimeout(uhr); uhr = setTimeout(() => { if (sichtbar()) Render.zeichnen(); }, 150); })
