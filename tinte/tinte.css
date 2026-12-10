@@ -46,9 +46,9 @@
 @media (hover: hover) { .folien-werkzeuge button:hover { color: #fff; background: rgba(255,255,255,.12); } }
 .folien-werkzeuge button[hidden] { display: none; }
 
-/* --- Laserpointer: Flaeche ueber allem faengt Klicks ab, nur der Laser-Knopf liegt darueber --- */
-.folien-werkzeuge .folien-laser[aria-pressed=true] { background: #ef4444; color: #fff; position: relative; z-index: 3001;
-  box-shadow: 0 0 0 2px #fecaca; }
+/* --- Laserpointer: Flaeche ueber allem faengt Klicks ab, nur der Laser-Knopf liegt darueber; an = hell wie Plus/Minus offen --- */
+.folien-werkzeuge .folien-laser[aria-pressed=true] { background: rgba(255,255,255,.18); color: #fff; position: relative;
+  z-index: 3001; }
 .laser-flaeche { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 3000; cursor: none;
   touch-action: pan-x pan-y pinch-zoom; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .laser-flaeche[hidden] { display: none; }
