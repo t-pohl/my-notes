@@ -381,9 +381,7 @@ async function exportErstellen(umfang) {
 // zurueck(ordner): zur Ordneransicht (app.js setzt die Adresse)
 export function start(zurueck) {
   verlassen = zurueck;
-  reiterLeiste = window.TafelReiter(leiste, {reiter: () => [...leiste.children], aktuell: () => reiter.indexOf(aktiv),
-    titel: ['Voriges Dokument', 'Nächstes Dokument'],
-    blaettern(d) { const r = reiter[reiter.indexOf(aktiv) + d]; if (r) wechseln(r, 'schritt'); }});
+  reiterLeiste = window.TafelReiter(leiste, {reiter: () => [...leiste.children], aktuell: () => reiter.indexOf(aktiv)});
   document.querySelector('.folien-home').addEventListener('click', () => verlassen(aktiv ? aktiv.dok.ordner : null));
   if (window.TafelDialog) {
     window.TafelDialog.anmelden({

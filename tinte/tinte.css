@@ -19,15 +19,24 @@
 .folien-reiter button[role=tab] { flex: none; min-width: 3.2em; border: 0; cursor: pointer; font: inherit; font-weight: 600;
   font-size: clamp(.8rem, 1.1vw, 1.05rem); padding: .55em 1.1em; border-radius: 8px 8px 0 0; background: rgba(255,255,255,.12);
   color: #d7e6ea; white-space: nowrap; }
-/* Pfeile vor und nach den Reitern (Wirt, Tafelbild: folien.js), nur wenn nicht alle Reiter Platz haben (Kopfzeile .reiter-ueberlauf).
-   Dann ist ihr Platz immer reserviert; ein Pfeil ist nur sichtbar, solange auf seiner Seite Reiter verdeckt sind
-   (sonst .aus: unsichtbar, der Platz bleibt - so springen die Reiter beim Erscheinen nicht). */
-.folien-pfeil { display: none; flex: none; align-self: center; margin-bottom: .4rem; border: 0; background: transparent;
-  color: #d7e6ea; cursor: pointer; padding: .3rem .35rem; border-radius: 8px; line-height: 0; touch-action: manipulation; }
-.folien-kopf.reiter-ueberlauf .folien-pfeil { display: inline-flex; }
-@media (hover: hover) { .folien-pfeil:hover { color: #fff; background: rgba(255,255,255,.12); } }
-.folien-pfeil.aus { visibility: hidden; pointer-events: none; }
-.folien-kopf.stift-an .folien-pfeil { display: none; }
+/* Hinweis auf verdeckte Reiter (reiter.js): liegt ueber dem linken bzw. rechten Rand der Leiste und braucht keinen
+   eigenen Platz (negativer Rand gleicht Breite und Abstand der Kopfzeile aus). Nur sichtbar, solange auf seiner Seite
+   Reiter verdeckt sind (sonst .aus: unsichtbar und durchlaessig); Verlauf in der Farbe der Kopfzeile, darauf die
+   Plakette mit der Zahl. Bei Stift an ist die Leiste ausgeblendet, die Hinweise auch. */
+.reiter-mehr { --mehr: 3.3rem; flex: none; width: var(--mehr); position: relative; z-index: 2; display: flex;
+  align-items: center; box-sizing: border-box; cursor: pointer; touch-action: manipulation; padding-bottom: .15rem; }
+.reiter-mehr-rechts { margin-left: calc(-1 * var(--mehr) - .5rem); justify-content: flex-end; padding-right: .1rem;
+  background: linear-gradient(to right, rgba(15, 61, 74, 0), #0f3d4a 45%); }
+.reiter-mehr-links { margin-right: calc(-1 * var(--mehr) - .5rem); justify-content: flex-start; padding-left: .1rem;
+  background: linear-gradient(to left, rgba(15, 61, 74, 0), #0f3d4a 45%); }
+.reiter-mehr-zahl { display: inline-flex; align-items: center; gap: .05rem; min-width: 1.2rem; padding: .2rem .4rem;
+  border-radius: 999px; background: #2a6475; color: #fff; font: 700 .8rem/1 'Segoe UI', system-ui, sans-serif;
+  box-shadow: 0 0 0 1px rgba(255,255,255,.25); }
+.reiter-mehr-rechts .reiter-mehr-zahl { padding-right: .25rem; }
+.reiter-mehr-links .reiter-mehr-zahl { padding-left: .25rem; }
+@media (hover: hover) { .reiter-mehr:hover .reiter-mehr-zahl { background: #3a7a8c; } }
+.reiter-mehr.aus { visibility: hidden; pointer-events: none; }
+.folien-kopf.stift-an .reiter-mehr { display: none; }
 @media (hover: hover) { .folien-reiter button[role=tab]:hover { background: rgba(255,255,255,.22); color: #fff; } }
 .folien-reiter button[role=tab][aria-selected=true] { background: #f7f8fa; color: #0f3d4a; }
 .folien-kopf button:focus-visible { outline: 3px solid #4fe0dc; outline-offset: -3px; }

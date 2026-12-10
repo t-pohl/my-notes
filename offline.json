@@ -1,5 +1,5 @@
 {
- "version": "e0490ef00a27703e",
+ "version": "c1bf8f53ff0b2bca",
  "dateien": [
   {
    "url": "",
@@ -51,8 +51,8 @@
   },
   {
    "url": "js/editor.js",
-   "hash": "5995383a57fcc066",
-   "bytes": 18533,
+   "hash": "9b4bdad10f329364",
+   "bytes": 18380,
    "art": "datei"
   },
   {
@@ -189,8 +189,8 @@
   },
   {
    "url": "tinte/reiter.js",
-   "hash": "11f66d9fb8b23773",
-   "bytes": 4694,
+   "hash": "0abd1972989c36da",
+   "bytes": 5874,
    "art": "datei"
   },
   {
@@ -207,8 +207,8 @@
   },
   {
    "url": "tinte/tinte.css",
-   "hash": "5f6103b85d312889",
-   "bytes": 21445,
+   "hash": "16b66c90289ebc55",
+   "bytes": 22230,
    "art": "datei"
   },
   {
