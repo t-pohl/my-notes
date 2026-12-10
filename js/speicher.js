@@ -3,7 +3,8 @@
 // Binaeres als ArrayBuffer, nie als Blob: WebKit kann Blobs in fluechtigen Sitzungen (privates Surfen, Playwright)
 // nicht ablegen ("Error preparing Blob/File data to be stored in object store").
 //   ordner     {id, name, eltern (id | null = oberste Ebene), erstellt,
-//               favorit? (true: steht in der Seitenleiste "Favoriten" der Startseite, start.js)}
+//               favorit? (true: steht in der Seitenleiste "Favoriten" der Startseite, start.js),
+//               farbe? ('#rrggbb' oder null: Farbe der Kacheln und der Seitenleiste, erbt sich nach unten, farben.js)}
 //   dokumente  {id, titel (je Ordner eindeutig), ordner (id | null), erstellt, geaendert,
 //               quelle (SHA-256 des Originals; null: leere Notiz ohne PDF, nur Plus-Seiten, "＋ Notiz"),
 //               bytes (Groesse des Originals, 0 ohne),
@@ -86,7 +87,7 @@ export async function ordnerAnlegen(name, eltern = null) {
   await tx('ordner', 'readwrite', t => erledigt(t.objectStore('ordner').add(o)));
   return o;
 }
-// Favorit an/aus aendert nichts, was die NAS-Sicherung sichert: kein Ereignis
+// Favorit an/aus und Farbe aendern nichts, was die NAS-Sicherung sichert: kein Ereignis
 export async function ordnerAendern(id, felder) {
   const arbeit = tx('ordner', 'readwrite', async t => {
     const s = t.objectStore('ordner'), o = await erledigt(s.get(id));
@@ -95,7 +96,7 @@ export async function ordnerAendern(id, felder) {
     await erledigt(s.put(o));
     return o;
   });
-  return Object.keys(felder).every(k => k === 'favorit') ? arbeit : melden(arbeit);
+  return Object.keys(felder).every(k => k === 'favorit' || k === 'farbe') ? arbeit : melden(arbeit);
 }
 // Alle Unterordner (rekursiv) eines Ordners, aus der Liste aller Ordner
 export function unterordner(alle, id) {

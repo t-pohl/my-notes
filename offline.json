@@ -1,5 +1,5 @@
 {
- "version": "adefc50366423c29",
+ "version": "969fc26760ded9cb",
  "dateien": [
   {
    "url": "",
@@ -9,8 +9,8 @@
   },
   {
    "url": "app.css",
-   "hash": "6a002bebb5349adb",
-   "bytes": 20208,
+   "hash": "3883a6fbca195e96",
+   "bytes": 23383,
    "art": "datei"
   },
   {
@@ -59,6 +59,12 @@
    "url": "js/export.js",
    "hash": "ee15ca36227d10fe",
    "bytes": 23469,
+   "art": "datei"
+  },
+  {
+   "url": "js/farben.js",
+   "hash": "7cc33407cc8f1af7",
+   "bytes": 3651,
    "art": "datei"
   },
   {
@@ -123,14 +129,14 @@
   },
   {
    "url": "js/speicher.js",
-   "hash": "d8dfbbc907830b61",
-   "bytes": 15407,
+   "hash": "d030536da0ae1d81",
+   "bytes": 15554,
    "art": "datei"
   },
   {
    "url": "js/start.js",
-   "hash": "88475f015fa02981",
-   "bytes": 23897,
+   "hash": "ca50c36e9372052e",
+   "bytes": 28887,
    "art": "datei"
   },
   {

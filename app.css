@@ -63,6 +63,11 @@ html { -webkit-tap-highlight-color: transparent; }
 .favorit[aria-current=page] svg, .favorit[aria-current=page] .favorit-ort { color: #d7e6ea; }
 @media (hover: hover) { .favorit:hover:not([aria-current]) { background: #e6ecf0; } }
 .favorit:focus-visible { outline: 3px solid #4fe0dc; outline-offset: -3px; }
+/* gefaerbter Ordner (farben.js setzt --farbe ...): Symbol gefuellt in der Farbe, der aktuelle Eintrag in der Farbe */
+.favorit.gefaerbt svg path { fill: var(--farbe); stroke: var(--farbe-rand); }
+.favorit.gefaerbt[aria-current=page] { background: var(--farbe); color: var(--farbe-text); }
+.favorit.gefaerbt[aria-current=page] svg path { fill: none; stroke: currentColor; }
+.favorit.gefaerbt[aria-current=page] .favorit-ort { color: inherit; opacity: .8; }
 @media (max-width: 640px) {
   .start-rumpf { flex-direction: column; align-items: stretch; }
   .favoriten, .favoriten.zu { position: static; width: auto; height: auto; overflow: visible; padding: .6rem 1rem;
@@ -89,6 +94,13 @@ html { -webkit-tap-highlight-color: transparent; }
 .dok-text { padding: .7rem .9rem .9rem; display: flex; flex-direction: column; gap: .15rem; }
 .dok-kachel .feld-kachel-titel { font-size: 1.05rem; overflow-wrap: anywhere; }
 .dok-kachel .feld-kachel-text { color: #64748b; }
+/* Ordnerfarbe (farben.js setzt --farbe ...): Ordner-Kachel als Verlauf in der Farbe (wie die Bereichs-Kacheln der
+   Websites), Schrift weiss oder bei hellen Farben dunkel; Dokument-Kachel: Linie unter der Vorschau, Textfeld getoent */
+.stufen-kachel.gefaerbt { background: linear-gradient(135deg, var(--farbe-a) 0%, var(--farbe-b) 100%); color: var(--farbe-text); }
+.stufen-kachel.gefaerbt .stufen-kachel-sub { color: inherit; opacity: .85; }
+.dok-kachel.gefaerbt .dok-vorschau { border-bottom: 4px solid var(--farbe); }
+.dok-kachel.gefaerbt .dok-text { flex: 1; background: var(--farbe-hell); }
+.dok-kachel.gefaerbt .feld-kachel-text { color: #475569; }
 .kachel-menue-knopf { position: absolute; top: .5rem; right: .5rem; width: 2.2rem; height: 2.2rem; border: 0; border-radius: 50%;
   background: rgba(255, 255, 255, .85); color: #1e3348; font: 700 1.2rem/1 inherit; cursor: pointer; z-index: 2;
   box-shadow: 0 1px 3px rgba(15, 23, 42, .25); }
@@ -157,6 +169,29 @@ html { -webkit-tap-highlight-color: transparent; }
 .name-fehler { color: #b91c1c; margin: -.5rem 0 .8rem; font-size: .92rem; }
 .name-fehler[hidden] { display: none; }
 .fenster-knoepfe { display: flex; justify-content: flex-end; gap: .5rem; }
+
+/* Fenster "Farbe für …" (start.js): Probe (Ordner-Kachel im Kleinen), Kreise der Vorgaben (44 px zum Tippen, der
+   erste: keine eigene Farbe, durchgestrichen), Farbwaehler und Hexcode */
+.farb-probe { display: flex; align-items: center; min-height: 3.2rem; padding: .5rem 1rem; margin-bottom: .9rem;
+  border-radius: 12px; color: #fff; font-weight: 800; font-size: 1.15rem; overflow-wrap: anywhere;
+  background: linear-gradient(135deg, #1b1f24 0%, #1e3348 60%, #135e66 100%); }
+.farb-probe.gefaerbt { background: linear-gradient(135deg, var(--farbe-a) 0%, var(--farbe-b) 100%); color: var(--farbe-text); }
+.farb-kreise { display: flex; flex-wrap: wrap; gap: .35rem; margin-bottom: .9rem; }
+.farb-kreis { width: 2.75rem; height: 2.75rem; padding: 0; border: 0; border-radius: 50%; cursor: pointer;
+  background: var(--farbe); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .2); }
+.farb-kreis.farb-keine { background: #fff linear-gradient(to top right, transparent calc(50% - 1.5px), #dc2626 calc(50% - 1.5px)
+  calc(50% + 1.5px), transparent calc(50% + 1.5px)); box-shadow: inset 0 0 0 1.5px #94a3b8; }
+.farb-kreis[aria-pressed=true] { box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .25), 0 0 0 3px #fff, 0 0 0 5px #135e66; }
+.farb-kreis:focus-visible { outline: 3px solid #4fe0dc; outline-offset: 5px; }
+.farb-eigen { display: flex; align-items: center; gap: .6rem; margin-bottom: .6rem; }
+.farb-eigen label { font-weight: 600; color: #1e3348; margin-right: auto; }
+.farb-waehler { flex: none; width: 3.2rem; height: 2.75rem; padding: .15rem; border: 1px solid #cbd5e1; border-radius: 10px;
+  background: #fff; cursor: pointer; }
+.hex-feld { width: 7.5rem; font: inherit; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 1rem;
+  padding: .55rem .7rem; border: 1px solid #cbd5e1; border-radius: 10px; box-sizing: border-box; }
+.hex-feld:focus { outline: 3px solid #4fe0dc; outline-offset: 1px; border-color: #135e66; }
+.farb-hinweis { color: #64748b; font-size: .9rem; margin: 0 0 .8rem; }
+.farb-form .name-fehler { margin: -.4rem 0 .8rem; }
 .krumen[hidden] { display: none; }
 
 /* ===== Editor (js/editor.js, js/seiten.js): Kopfzeile aus tinte/tinte.css, Reiter = offene Dokumente.

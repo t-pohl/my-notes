@@ -5,6 +5,8 @@
 // Favoriten (ordner.favorit): je Ordner im Menue der Kachel an/aus; links eine Seitenleiste mit allen Favoriten
 // (alphabetisch, ein Tipp oeffnet den Ordner), nur wenn es welche gibt. Im Editor nicht (die Startseite ist dann weg).
 // Der Knopf oben in der Leiste klappt sie zu einem schmalen Streifen ein und wieder aus (gemerkt in localStorage).
+// Farbe (ordner.farbe, farben.js): je Ordner im Menue der Kachel ("Farbe …": Vorgaben, Farbwaehler, Hexcode); faerbt
+// die Kacheln des Ordners, seiner Unterordner (ohne eigene Farbe) und ihrer Dokumente und die Eintraege der Seitenleiste.
 // Welche Ansicht gilt, entscheidet app.js (Routen); hier zeigen(ordner).
 import * as S from './speicher.js';
 import {importieren, SchonDa} from './import.js';
@@ -13,6 +15,7 @@ import {sortierer, gleich, freierTitel} from './namen.js';
 import * as Sicherung from './sicherung.js';
 import {A4} from './seiten.js';
 import {mitStiftOeffnen} from './editor.js';
+import {FARBEN, hexLesen, farbQuelle, farbeVon, variablen} from './farben.js';
 
 const $ = sel => document.querySelector(sel);
 const kacheln = $('.kacheln'), krumen = $('.krumen'), titel = $('.ordner-titel'), leer = $('.leer');
@@ -26,6 +29,8 @@ let bildUrls = [];            // Vorschau-URLs der gezeigten Kacheln (beim Neuze
 const e = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const zahl = (n, eins, mehr) => `${n} ${n === 1 ? eins : mehr}`;
 const datum = ms => new Date(ms).toLocaleDateString('de-DE', {day: '2-digit', month: '2-digit', year: 'numeric'});
+// Klasse und Stil einer gefaerbten Kachel oder Zeile (farbe: '#rrggbb' oder null)
+const faerbung = farbe => (farbe ? {klasse: ' gefaerbt', stil: ` style="${variablen(farbe)}"`} : {klasse: '', stil: ''});
 
 export const ordnerHref = id => (id ? `#/ordner/${encodeURIComponent(id)}` : '#/');
 
@@ -81,14 +86,16 @@ async function zeichnen() {
   for (const o of unter) {
     const nO = alle.filter(x => x.eltern === o.id).length, nD = doks.filter(d => d.ordner === o.id).length;
     const sub = [nO && zahl(nO, 'Ordner', 'Ordner'), zahl(nD, 'Dokument', 'Dokumente')].filter(Boolean).join(' · ');
-    html.push(huelle('ordner', o.id, o.name, {klasse: 'favorit-umschalten', text: 'Favorit', an: !!o.favorit}, `<a class="stufen-kachel ordner-kachel" href="${ordnerHref(o.id)}">
+    const f = faerbung(farbeVon(alle, o.id));
+    html.push(huelle('ordner', o.id, o.name, {klasse: 'favorit-umschalten', text: 'Favorit', an: !!o.favorit}, `<a class="stufen-kachel ordner-kachel${f.klasse}"${f.stil} href="${ordnerHref(o.id)}">
         <span class="stufen-kachel-titel">${e(o.name)}</span><span class="stufen-kachel-sub">${sub}</span></a>`));
   }
+  const fDok = faerbung(farbeVon(alle, ordner));       // alle Dokumente hier liegen im selben Ordner
   for (const d of dokHier) {
     const url = d.vorschau ? URL.createObjectURL(new Blob([d.vorschau], {type: 'image/jpeg'})) : '';
     if (url) bildUrls.push(url);
     const schalter = d.quelle ? {klasse: 'fuellen-umschalten', text: 'Bildschirm füllen', an: !!d.fuellen} : null;
-    html.push(huelle('dok', d.id, d.titel, schalter, `<a class="feld-kachel dok-kachel" href="#/dok/${encodeURIComponent(d.id)}">
+    html.push(huelle('dok', d.id, d.titel, schalter, `<a class="feld-kachel dok-kachel${fDok.klasse}"${fDok.stil} href="#/dok/${encodeURIComponent(d.id)}">
         <span class="dok-vorschau${url || (d.quelle && d.seiten[0].art !== 'neu') ? '' : ' dok-vorschau-kariert'}"${url ? ` style="background-image: url('${url}')"` : ''}></span>
         <span class="dok-text"><span class="feld-kachel-titel">${e(d.titel)}</span>
         <span class="feld-kachel-text">${zahl(d.seiten.length, 'Seite', 'Seiten')} · ${datum(d.geaendert)}</span>
@@ -126,7 +133,8 @@ function favoritenZeichnen(alle) {
   favoritenListe.innerHTML = favs.map(o => {
     const doppelt = favs.some(x => x !== o && gleich(x.name, o.name));
     const ort = doppelt ? `<span class="favorit-ort">in ${e(ortVon(o))}</span>` : '';
-    return `<li><a class="favorit" href="${ordnerHref(o.id)}"${o.id === ordner ? ' aria-current="page"' : ''}>${ORDNER_BILD}
+    const f = faerbung(farbeVon(alle, o.id));
+    return `<li><a class="favorit${f.klasse}"${f.stil} href="${ordnerHref(o.id)}"${o.id === ordner ? ' aria-current="page"' : ''}>${ORDNER_BILD}
       <span class="favorit-text"><span class="favorit-name">${e(o.name)}</span>${ort}</span></a></li>`;
   }).join('');
 }
@@ -140,6 +148,7 @@ function huelle(art, id, name, schalter, kachel) {
       <div class="kachel-menue" role="menu" hidden>
         <button type="button" role="menuitem" class="umbenennen">Umbenennen</button>
         <button type="button" role="menuitem" class="verschieben">Verschieben …</button>
+        ${art === 'ordner' ? '<button type="button" role="menuitem" class="farbe-waehlen">Farbe …</button>' : ''}
         ${schalter ? `<button type="button" role="menuitemcheckbox" class="schalter ${schalter.klasse}"
           aria-checked="${schalter.an}">${e(schalter.text)}</button>` : ''}
         <button type="button" role="menuitem" class="loeschen">Löschen</button>
@@ -196,6 +205,7 @@ kacheln.addEventListener('click', async ev => {
   try {
     if (knopf.classList.contains('umbenennen')) { menueZu(); await umbenennen(art, id); }
     else if (knopf.classList.contains('verschieben')) { menueZu(); await verschieben(art, id); }
+    else if (knopf.classList.contains('farbe-waehlen')) { menueZu(); await farbeWaehlen(id); }
     else if (knopf.classList.contains('fuellen-umschalten')) { menueZu(); await fuellenUmschalten(id, knopf); }
     else if (knopf.classList.contains('favorit-umschalten')) { menueZu(); await favoritUmschalten(id); }
     else if (knopf.classList.contains('loeschen')) await loeschen(art, id, knopf);
@@ -370,6 +380,72 @@ async function favoritUmschalten(id) {
   const an = !o.favorit;
   await S.ordnerAendern(id, {favorit: an});
   melden(an ? `„${o.name}“ steht jetzt in den Favoriten.` : `„${o.name}“ ist kein Favorit mehr.`);
+  await zeichnen();
+}
+
+// Farbe eines Ordners: vorgegebene Farben (wie die Stiftfarben), "Keine eigene Farbe" (dann die des Ordners darueber),
+// Farbwaehler und Hexcode (#abc oder #aabbcc, auch ohne #). Gewaehlt wird im Fenster, "Übernehmen" speichert. Oben
+// eine Probe (Ordner-Kachel im Kleinen). Wie Favorit: keine neue NAS-Sicherung.
+async function farbeWaehlen(id) {
+  const alle = await S.ordnerAlle(), o = alle.find(x => x.id === id);
+  if (!o) return zeichnen();
+  const von = o.eltern ? farbQuelle(alle, o.eltern) : null, geerbt = von && hexLesen(von.farbe);
+  const eigen = hexLesen(o.farbe);
+  const kreise = [['Keine eigene Farbe', ''], ...FARBEN].map(([name, wert]) => `<button type="button" class="farb-kreis${wert ? '' : ' farb-keine'}"
+      data-farbe="${wert}" title="${e(name)}" aria-label="${e(name)}" aria-pressed="false"${wert ? ` style="--farbe: ${wert}"` : ''}></button>`).join('');
+  const ergebnis = await fenster(`<h2>Farbe für „${e(o.name)}“</h2><form class="farb-form">
+      <div class="farb-probe"><span></span></div>
+      <div class="farb-kreise" role="group" aria-label="Vorgegebene Farben">${kreise}</div>
+      <div class="farb-eigen"><label for="farb-waehler">Eigene Farbe</label>
+        <input id="farb-waehler" class="farb-waehler" type="color" value="${eigen || geerbt || FARBEN[1][1]}" aria-label="Farbwähler">
+        <input class="hex-feld" type="text" maxlength="7" placeholder="#2563eb" autocomplete="off" autocapitalize="off"
+          spellcheck="false" enterkeyhint="done" aria-label="Hexcode" value="${eigen || ''}"></div>
+      <p class="farb-hinweis">${geerbt ? `Ohne eigene Farbe hat der Ordner die Farbe von „${e(von.name)}“.` : 'Ohne eigene Farbe bleibt der Ordner ungefärbt.'}</p>
+      <p class="name-fehler" role="alert" hidden></p>
+      <div class="fenster-knoepfe"><button type="button" class="knopf abbrechen">Abbrechen</button>
+      <button type="submit" class="knopf knopf-haupt">Übernehmen</button></div></form>`, (f, zu) => {
+    const waehler = f.querySelector('.farb-waehler'), feld = f.querySelector('.hex-feld');
+    const fehler = f.querySelector('.name-fehler'), probe = f.querySelector('.farb-probe');
+    probe.firstElementChild.textContent = o.name;
+    let wahl = eigen;                       // '#rrggbb' oder null (keine eigene Farbe)
+    const zeigen = () => {
+      const sichtbar = wahl || geerbt;
+      probe.classList.toggle('gefaerbt', !!sichtbar);
+      probe.setAttribute('style', sichtbar ? variablen(sichtbar) : '');
+      for (const k of f.querySelectorAll('.farb-kreis')) k.setAttribute('aria-pressed', String((k.dataset.farbe || null) === wahl));
+    };
+    const setzen = (farbe, quelle) => {
+      wahl = farbe;
+      fehler.hidden = true;
+      if (farbe && quelle !== waehler) waehler.value = farbe;
+      if (quelle !== feld) feld.value = farbe || '';
+      zeigen();
+    };
+    for (const k of f.querySelectorAll('.farb-kreis')) k.addEventListener('click', () => setzen(k.dataset.farbe || null, k));
+    waehler.addEventListener('input', () => setzen(hexLesen(waehler.value), waehler));
+    feld.addEventListener('input', () => {
+      fehler.hidden = true;
+      const farbe = hexLesen(feld.value);
+      if (farbe) setzen(farbe, feld);
+      else if (!feld.value.trim()) setzen(null, feld);
+    });
+    f.querySelector('.abbrechen').addEventListener('click', () => zu(null));
+    f.querySelector('form').addEventListener('submit', ev => {
+      ev.preventDefault();
+      if (feld.value.trim() && !hexLesen(feld.value)) {
+        fehler.textContent = 'Kein gültiger Hexcode – sechs Zeichen 0–9 und a–f, z. B. #2563eb.';
+        fehler.hidden = false;
+        feld.focus();
+        return;
+      }
+      zu({farbe: wahl});
+    });
+    zeigen();
+    (f.querySelector('.farb-kreis[aria-pressed=true]') || f.querySelector('.farb-kreis')).focus();
+  });
+  if (!ergebnis || ergebnis.farbe === eigen) return;
+  await S.ordnerAendern(id, {farbe: ergebnis.farbe});
+  melden('');
   await zeichnen();
 }
 
