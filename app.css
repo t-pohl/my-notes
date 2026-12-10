@@ -116,7 +116,7 @@ html { -webkit-tap-highlight-color: transparent; }
 
 /* Auswahl mehrerer Kacheln (start.js, .mehrfach-an an .ansicht-start): statt der Knoepfe oben die Leiste, beim Scrollen
    unter der .leiste stehend; an jeder Kachel ein Kreis oben rechts statt ⋯, gewaehlt gefuellt mit Haken und Rahmen.
-   Die Kacheln selbst verlieren 80 % ihrer Saettigung, damit der Haken heraussticht; Kreis und Rahmen haengen darum an
+   Die Kacheln selbst verlieren 80 % ihrer Saettigung, gewaehlte bekommen sie zurueck (heben sich mit dem Haken ab); Kreis und Rahmen haengen darum an
    der Huelle, nicht an der Kachel (der Filter nimmt alles mit, was die Kachel zeichnet). */
 .auswaehlen[hidden] { display: none; }
 .mehrfach-an .start-knoepfe, .mehrfach-an .kachel-menue-knopf, .mehrfach-an .kachel-menue { display: none; }
@@ -134,6 +134,9 @@ html { -webkit-tap-highlight-color: transparent; }
 .mehrfach-an .kachel-huelle.gewaehlt::after { background: #135e66 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 1.2rem no-repeat; }
 .kachel-huelle > .stufen-kachel, .kachel-huelle > .feld-kachel { transition: transform .15s ease, box-shadow .15s ease, filter .2s ease; }
 .mehrfach-an .kachel-huelle > a { filter: saturate(.2); }
+/* saturate(1), nicht none: Ueberblenden zwischen none und saturate() an vielen Kacheln zugleich (Alle/Keine) liess
+   WebKit (Playwright, Linux) abstuerzen; zwischen zwei saturate() nicht */
+.mehrfach-an .kachel-huelle.gewaehlt > a { filter: saturate(1); }
 .mehrfach-an .kachel-huelle { border-radius: 14px; }
 .mehrfach-an .kachel-huelle.gewaehlt { outline: 3px solid #135e66; outline-offset: 3px; }
 @media (prefers-reduced-motion: reduce) { .kachel-huelle > .stufen-kachel, .kachel-huelle > .feld-kachel { transition: none; } }
