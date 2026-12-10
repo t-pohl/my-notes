@@ -4,6 +4,7 @@
 // localStorage), je PDF-Dokument im Menue der Kachel umschaltbar.
 // Favoriten (ordner.favorit): je Ordner im Menue der Kachel an/aus; links eine Seitenleiste mit allen Favoriten
 // (alphabetisch, ein Tipp oeffnet den Ordner), nur wenn es welche gibt. Im Editor nicht (die Startseite ist dann weg).
+// Der Knopf oben in der Leiste klappt sie zu einem schmalen Streifen ein und wieder aus (gemerkt in localStorage).
 // Welche Ansicht gilt, entscheidet app.js (Routen); hier zeigen(ordner).
 import * as S from './speicher.js';
 import {importieren, SchonDa} from './import.js';
@@ -371,6 +372,22 @@ async function favoritUmschalten(id) {
   melden(an ? `„${o.name}“ steht jetzt in den Favoriten.` : `„${o.name}“ ist kein Favorit mehr.`);
   await zeichnen();
 }
+
+// Seitenleiste ein- und ausklappen; eingeklappt bleibt nur der Knopf. Die Wahl bleibt (auch nach dem Neuladen).
+const KLAPPE_SCHLUESSEL = 'mynotes-favoriten', klappe = $('.favoriten-klappe');
+function klappeSetzen(zu) {
+  favoriten.classList.toggle('zu', zu);
+  klappe.setAttribute('aria-expanded', String(!zu));
+  const text = zu ? 'Favoriten ausklappen' : 'Favoriten einklappen';
+  klappe.title = text;
+  klappe.setAttribute('aria-label', text);
+}
+try { klappeSetzen(localStorage.getItem(KLAPPE_SCHLUESSEL) === 'zu'); } catch { /* ohne Speicher: ausgeklappt */ }
+klappe.addEventListener('click', () => {
+  const zu = !favoriten.classList.contains('zu');
+  klappeSetzen(zu);
+  try { localStorage.setItem(KLAPPE_SCHLUESSEL, zu ? 'zu' : 'auf'); } catch { /* egal */ }
+});
 
 /* ------------------------------------------------------------ Import (Knopf und Ziehen) */
 

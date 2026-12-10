@@ -29,15 +29,23 @@ html { -webkit-tap-highlight-color: transparent; }
 .leer { color: #64748b; }
 
 /* Seitenleiste "Favoriten" links (start.js, nur mit Favoriten): eine Liste, bleibt beim Scrollen unter der Leiste
-   stehen (top: Hoehe der .leiste). Schmal (iPhone): ueber dem Inhalt. Zeilen mindestens 44 px hoch (Finger). */
+   stehen (top: Hoehe der .leiste). Schmal (iPhone): ueber dem Inhalt. Zeilen mindestens 44 px hoch (Finger).
+   .zu (Knopf .favoriten-klappe): nur der Knopf als schmaler Streifen; schmal bleibt die Ueberschrift daneben. */
 .start-rumpf { display: flex; align-items: flex-start; }
 .start-rumpf > main { flex: 1 1 auto; min-width: 0; }
 .favoriten { flex: none; width: 14rem; box-sizing: border-box; position: sticky;
   top: calc(max(.8rem, env(safe-area-inset-top)) + 2.4rem); max-height: calc(100vh - 3rem); overflow-y: auto;
   padding: 1.6rem .4rem 1.5rem 1rem; }
 .favoriten[hidden] { display: none; }
+.favoriten.zu { width: auto; padding-right: 0; }
+.favoriten-kopf { display: flex; align-items: center; justify-content: space-between; gap: .4rem; margin-bottom: .2rem; }
 .favoriten-titel { font-size: .78rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: #64748b;
-  margin: .35rem .7rem .5rem; }
+  margin: 0 .7rem; }
+.favoriten-klappe { flex: none; width: 2.75rem; height: 2.75rem; display: flex; align-items: center; justify-content: center;
+  border: 0; border-radius: 10px; background: transparent; color: #135e66; cursor: pointer; }
+@media (hover: hover) { .favoriten-klappe:hover { background: #e6ecf0; } }
+.favoriten-klappe:focus-visible { outline: 3px solid #4fe0dc; outline-offset: 1px; }
+.favoriten.zu .favoriten-titel, .favoriten.zu .favoriten-liste { display: none; }
 .favoriten-liste { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .15rem; }
 .favorit { display: flex; align-items: center; gap: .6rem; min-height: 2.75rem; padding: .45rem .7rem; border-radius: 10px;
   color: #1e3348; text-decoration: none; font-weight: 600; line-height: 1.25; }
@@ -52,6 +60,8 @@ html { -webkit-tap-highlight-color: transparent; }
 @media (max-width: 640px) {
   .start-rumpf { flex-direction: column; align-items: stretch; }
   .favoriten { position: static; width: auto; max-height: none; padding: 1rem 1rem 0; }
+  .favoriten.zu { padding-right: 1rem; }
+  .favoriten.zu .favoriten-titel { display: block; }
 }
 
 /* Kacheln: Ordner wie die Stufen-Kacheln, Dokumente mit Vorschau der ersten Seite */
