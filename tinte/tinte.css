@@ -1,5 +1,5 @@
 /* ===== tinte: Kopfzeile, Stift, Laser, Export-Dialog (gemeinsam fuer Tafelbilder und myNotes, siehe tinte/README.md).
-   Groessen in rem/vw wie im Tafelbild; der Wirt setzt nur --cm (TafelStift) und gestaltet seine Seiten selbst. ===== */
+   Groessen in rem/vw wie im Tafelbild; der Wirt gestaltet seine Seiten selbst. ===== */
 
 /* --- Kopfzeile: Reiter links (scrollen bei vielen Folien), Werkzeuge immer oben rechts.
    Feste Hoehe: Die Folie darunter springt nie, egal was in der Kopfzeile ein- oder ausgeblendet wird (Stift-Leiste

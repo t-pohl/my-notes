@@ -72,7 +72,8 @@
     return `rgb(${k.map(c => Math.round(255 - MARKER_DECKUNG * (255 - c))).join(',')})`;
   };
   // Dicken: Stift = Linienbreite, Radierer = Radius, Marker = Linienbreite (= Durchmesser des Radierers),
-  // jeweils in Einheiten: 1600 auf 32 cm am Lineal (Tafelbild: px bei 1600 px Folienbreite, wachsen mit dem Fenster)
+  // jeweils in Einheiten: LINEAL_CM (50) je cm am Lineal, ein cm ist ein Kaestchen (quer 36, hoch 26 ueber das Blatt
+  // bzw. die Seite): die Dicken wachsen mit den Kaestchen
   const DICKEN = {stift: [3, 5, 9], radierer: [8, 18, 36], marker: [16, 36, 72]};
   const dicke = {stift: 1, radierer: 1, marker: 1};   // gewaehlte Stufe je Werkzeug (0 duenn, 1 mittel, 2 dick)
   let an = false, farbe = FARBEN[0][1], werkzeug = 'stift', strich = null, zeiger = null;
@@ -200,7 +201,6 @@
     markerFlaeche.width = Math.round(W * mr); markerFlaeche.height = Math.round(H * mr);
     markerEbenen.forEach(markerGroesse);
     br = r; bildGroesse();
-    bereich.style.setProperty('--cm', rahmen().cm + 'px');   // Kaestchen der Blatt-Folien = 1 cm am Lineal
     malen();
   }
   function stil(ctx, s, R) {
@@ -844,7 +844,7 @@
      Zeichenflaechen: Ein Punkt [x, y] (relativ) liegt bei [x0 + x * w, y0 + y * h], eine Strichbreite b ist b * w px.
      Tafelbild: der Folienbereich; auf Blatt-Folien (scrollen nach unten, bis 3 x) um den Scrollversatz verschoben,
      damit die Schrift mit dem karierten Papier wandert. myNotes: die PDF-Seite. bl, bo: Ursprung in Client-px.
-     cm: px je cm am Lineal; e: px je Einheit der DICKEN (1600 Einheiten auf 32 cm, siehe LINEAL_CM). */
+     cm: px je cm am Lineal (= ein Kaestchen); e: px je Einheit der DICKEN (LINEAL_CM Einheiten je cm). */
   const einheiten = () => LINEAL_CM * window.TafelFolien.cmBreite(folie());   // Einheiten der DICKEN auf Rahmenbreite
   function rahmen() {
     const b = window.TafelFolien.basis(folie()), r = bereich.getBoundingClientRect(), w = b.breite || 1;
@@ -959,9 +959,9 @@
   /* Lineal wie in Goodnotes: ein durchscheinendes Band (laenger als die Folie), Strichskala an beiden Kanten (mm, 5 mm,
      cm), cm-Zahlen von der 0 in der Mitte aus, dort ein Kreis mit dem Winkel (ganzzahlig, 0-180 Grad, gegen den
      Uhrzeigersinn, kein Einrasten). Knopf in der Leiste schaltet es je Folie an/aus.
-     Massstab: 1 cm = LINEAL_CM Einheiten der DICKEN; wie viele cm der Rahmen breit ist, sagt der Wirt (cmBreite:
-     Tafelbild 32, also 1600 Einheiten; myNotes die echte Seitenbreite). Eine Strecke misst auf iPad, Beamer und im PDF
-     gleich viel; beim Hineinzoomen waechst die Skala mit. Das Band bleibt auf
+     Massstab: 1 cm = ein Kaestchen = LINEAL_CM Einheiten der DICKEN; wie viele cm der Rahmen breit ist, sagt der
+     Wirt (cmBreite: Seiten und Blaetter quer 36 Kaestchen breit, hoch 26 - nicht die echte Groesse eines PDFs). Eine
+     Strecke misst auf iPad, Beamer und im PDF gleich viel; beim Hineinzoomen waechst die Skala mit. Das Band bleibt auf
      dem Bildschirm LINEAL_PX dick (wie in Goodnotes), darum ist alles Uebrige in Bildschirm-px / zoom().
      Je Folie (Map am Folien-Element wie seiten): an/aus, Mitte (relativ zum Rahmen wie die Striche) und Winkel.
      Stift aus: unsichtbar und ohne Wirkung. Nicht im TafelSpeicher (dessen Format teilt sich mit offline.js) und nicht

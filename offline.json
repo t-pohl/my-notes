@@ -1,5 +1,5 @@
 {
- "version": "e3234a5f773785f4",
+ "version": "cf123d4be5f4d166",
  "dateien": [
   {
    "url": "",
@@ -9,8 +9,8 @@
   },
   {
    "url": "app.css",
-   "hash": "90e7f5a960675f24",
-   "bytes": 26061,
+   "hash": "8ea478bffecc0999",
+   "bytes": 26103,
    "art": "datei"
   },
   {
@@ -57,8 +57,8 @@
   },
   {
    "url": "js/export.js",
-   "hash": "ee15ca36227d10fe",
-   "bytes": 23469,
+   "hash": "233576a6c2933d67",
+   "bytes": 23683,
    "art": "datei"
   },
   {
@@ -117,8 +117,8 @@
   },
   {
    "url": "js/seiten.js",
-   "hash": "b2345f8e1ea8dcaa",
-   "bytes": 9351,
+   "hash": "d966fa5e3a082247",
+   "bytes": 9682,
    "art": "datei"
   },
   {
@@ -207,14 +207,14 @@
   },
   {
    "url": "tinte/stift.js",
-   "hash": "c153a36f9dc3ded9",
-   "bytes": 89347,
+   "hash": "953533f57af4c0c0",
+   "bytes": 89340,
    "art": "datei"
   },
   {
    "url": "tinte/tinte.css",
-   "hash": "d3c6b94329e77b2f",
-   "bytes": 22245,
+   "hash": "fb1420225b2421e4",
+   "bytes": 22213,
    "art": "datei"
   },
   {

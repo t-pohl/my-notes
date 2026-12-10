@@ -8,7 +8,7 @@
 //     mit /BM /Multiply - wie die Markerebenen am Bildschirm: gleiche Farbe deckt sich nicht ab, Farben mischen sich
 //   - eingefuegte Bilder (tinte/bild.js) als Bild-XObjects unter Textmarker und Schrift, jedes Bild einmal im PDF
 //   - Stiftstriche als kubische Kurven (TafelPdf.striche), unsichtbarer Text (GlyphLessFont, TafelPdf.text)
-// Plus-Seiten werden karierte Seiten (1 cm als Vektor wie .blatt-kariert), je beschriebene Seitenhoehe eine
+// Plus-Seiten werden karierte Seiten (Kaestchen als Vektor wie .blatt-kariert: hoch 26, quer 36 ueber die Breite), je beschriebene Seitenhoehe eine
 // PDF-Seite: max(1, ceil(groesstes y)).
 // Bearbeitbar (sobald eine Seite aus dem Original dabei ist, und immer bei leeren Notizen ohne Original, "＋ Notiz"):
 // /MyNotesTinte [vor nach Ressourcen Inhalt] an jeder
@@ -24,10 +24,11 @@
 // Laesst sich das Original mit pdf-lib nicht bearbeiten, werden seine Seiten mit pdf.js zu Bildern (Hinweis).
 import * as S from './speicher.js';
 import {oeffnen} from './pdf.js';
+import {kaestchenZahl} from './seiten.js';
 
 export const ANHANG = 'mynotes.json';
 const FORMAT = 'mynotes', VERSION = 2, VERSIONEN = [1, 2], TINTE = 'MyNotesTinte';
-const KARO = '0.773 0.839 0.89', CM = 72 / 2.54;         // #c5d6e3 wie .blatt-kariert (app.css), 1 cm in pt
+const KARO = '0.773 0.839 0.89';                         // #c5d6e3 wie .blatt-kariert (app.css)
 const BILD_PX = 4e6;                                      // Bild-Ersatz: hoechstens so viele Pixel je Seite
 
 let pdfLibLaden = null;
@@ -60,12 +61,14 @@ function geometrie(seite) {
   return {W: quer ? h : b, H: quer ? b : h, cm: cm.map(window.TafelPdf.zahl).join(' ')};
 }
 
-// Karo einer Plus-Seite: Linien bei 0, 1, 2 ... cm von links und von oben (wie das Muster am Bildschirm), 0,5 pt
+// Karo einer Plus-Seite: Linien bei 0, 1, 2 ... Kaestchen von links und von oben (wie das Muster am Bildschirm),
+// W / kaestchenZahl breit (hoch 26, quer 36 Kaestchen), 0,5 pt
 function karo(W, H) {
   const z = window.TafelPdf.zahl, d = .25;              // Linie im ersten halben pt der Zelle, wie 1 px am Bildschirm
+  const k = W / kaestchenZahl(W, H), n = Math.round(W / k);
   let o = `${KARO} RG 0.5 w 0 J\n`;
-  for (let x = 0; x < W; x += CM) o += `${z(x + d)} 0 m ${z(x + d)} ${z(H)} l\n`;
-  for (let y = 0; y < H; y += CM) o += `0 ${z(H - y - d)} m ${z(W)} ${z(H - y - d)} l\n`;
+  for (let i = 0; i < n; i++) o += `${z(i * k + d)} 0 m ${z(i * k + d)} ${z(H)} l\n`;
+  for (let i = 0; i * k < H - 1e-6; i++) o += `0 ${z(H - i * k - d)} m ${z(W)} ${z(H - i * k - d)} l\n`;
   return o + 'S\n';
 }
 

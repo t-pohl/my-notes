@@ -2,8 +2,9 @@
 // aktiven Dokuments. Jede Seite ist ein section.folie.folie-blatt (scrollt senkrecht, die Seite fuellt die Breite) mit
 // einem Kasten .pdf-seite im Seitenformat: darin canvas.pdf-bild (Seite aus dem PDF, render.js) oder ein kariertes
 // Blatt (Plus). Der Kasten ist der Rahmen der Striche (basis, eine Seitenhoehe): x und y sind Anteile der Seite,
-// nichts verzerrt sich beim Drehen des iPads. cmBreite ist die echte Breite der Seite (pt / 72 * 2,54): Lineal und
-// Strichdicken messen echte cm, ein Kaestchen der Plus-Seiten ist 1 cm.
+// nichts verzerrt sich beim Drehen des iPads. cmBreite ist die Zahl der Kaestchen ueber die Seite (kaestchenZahl: hoch
+// 26, quer 36, wie die Blaetter der Tafelbilder): ein Kaestchen der Plus-Seiten ist 1 cm am Lineal, auch auf Seiten aus
+// einem PDF misst das Lineal so (nicht die echte Groesse der Seite); die Strichdicken wachsen mit.
 // Plus-Seiten (A4 hoch oder quer, Plus-Menue tinte/plus.js) wachsen nach unten wie die Blaetter der Tafelbilder:
 // Unter der letzten beschriebenen Seite liegt immer eine leere, wer weiterscrollt, beginnt die naechste Seite (y > 1
 // im Rahmen der ersten). Jede Seite hat ihr eigenes Raster (wie spaeter im Export), gestrichelte Marken am Rand
@@ -24,7 +25,9 @@ export const A4 = {w: 595.2756, h: 841.8898};   // pt, A4 hoch; Plus-Seiten im Q
 export const STRECKEN = 1.3;                    // "Bildschirm fuellen": so weit wird eine Querformat-Seite hoechstens verzerrt
 let beimWechsel = () => {}, beimPlus = () => {};
 
-const cmVon = e => e.w / 72 * 2.54;
+// Kaestchen ueber die Breite einer Seite (w, h: Groesse in pt): hoch 26, quer 36 - wie im Tafelbild (folien.js)
+export const kaestchenZahl = (w, h) => (w > h ? 36 : 26);
+const cmVon = e => kaestchenZahl(e.w, e.h);
 
 // Ein Seiten-Element fuer einen Eintrag aus dok.seiten (w, h: Groesse der angezeigten Seite in pt, nach /Rotate)
 export function seiteBauen(e) {
@@ -164,7 +167,7 @@ function basis(f) {
 window.TafelFolien = {
   zeige, einfuegen: ({format} = {}) => beimPlus(format), aktuell: () => aktuell, folie: () => seiten[aktuell] || null,
   anzahl: () => seiten.length, folien: () => seiten.slice(), titel: f => `Seite ${seiten.indexOf(f) + 1}`,
-  basis, cmBreite: f => (f && eintraege.has(f) ? cmVon(eintraege.get(f)) : 32), scroller: () => seiten[aktuell] || null,
+  basis, cmBreite: f => (f && eintraege.has(f) ? cmVon(eintraege.get(f)) : 36), scroller: () => seiten[aktuell] || null,
   laenge: f => hoehe(f),             // Seitenhoehen der Seite (Plus-Seiten wachsen), fuer TafelStift.bildEinfuegen
   // bildAblage setzt bilder.js, bild(id) (Pixel eines eingefuegten Bilds) tinte/bild.js
 };
