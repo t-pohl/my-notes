@@ -28,24 +28,30 @@ html { -webkit-tap-highlight-color: transparent; }
 .start-meldung.fehler { color: #b91c1c; }
 .leer { color: #64748b; }
 
-/* Seitenleiste "Favoriten" links (start.js, nur mit Favoriten): eine Liste, bleibt beim Scrollen unter der Leiste
-   stehen (top: Hoehe der .leiste). Schmal (iPhone): ueber dem Inhalt. Zeilen mindestens 44 px hoch (Finger).
-   .zu (Knopf .favoriten-klappe): nur der Knopf als schmaler Streifen; schmal bleibt die Ueberschrift daneben. */
-.start-rumpf { display: flex; align-items: flex-start; }
+/* Seitenleiste "Favoriten" links (start.js, nur mit Favoriten): eine Liste, so hoch wie der Bildschirm unter der
+   .leiste (--leiste: deren Hoehe) und dort beim Scrollen stehend, rechts eine feine Linie (wie ueber .einstellungen).
+   Zeilen mindestens 44 px hoch (Finger). .zu (Knopf .favoriten-klappe, links oben, bleibt stehen): die Leiste gleitet
+   auf einen schmalen Streifen mit dem Knopf zusammen, Ueberschrift und Liste blenden aus (Inhalt in fester Breite,
+   damit beim Gleiten nichts umbricht). Schmal (iPhone): ueber dem Inhalt, Linie darunter, die Liste klappt nach oben. */
+.start-rumpf { display: flex; align-items: flex-start; --leiste: calc(max(.8rem, env(safe-area-inset-top)) + 2.4rem);
+  --gleiten: .28s cubic-bezier(.4, 0, .2, 1); }
 .start-rumpf > main { flex: 1 1 auto; min-width: 0; }
-.favoriten { flex: none; width: 14rem; box-sizing: border-box; position: sticky;
-  top: calc(max(.8rem, env(safe-area-inset-top)) + 2.4rem); max-height: calc(100vh - 3rem); overflow-y: auto;
-  padding: 1.6rem .4rem 1.5rem 1rem; }
+.favoriten { flex: none; width: 14rem; box-sizing: border-box; position: sticky; top: var(--leiste);
+  height: calc(100vh - var(--leiste)); height: calc(100dvh - var(--leiste)); overflow: hidden auto;
+  padding: 1.6rem .4rem 1.5rem 1rem; border-right: 1px solid #dbe2ea; transition: width var(--gleiten); }
 .favoriten[hidden] { display: none; }
-.favoriten.zu { width: auto; padding-right: 0; }
-.favoriten-kopf { display: flex; align-items: center; justify-content: space-between; gap: .4rem; margin-bottom: .2rem; }
+.favoriten.zu { width: 4.3rem; overflow-y: hidden; }
+.favoriten-kopf, .favoriten-liste { width: 12.6rem; }
+.favoriten-kopf { display: flex; align-items: center; gap: .1rem; margin-bottom: .2rem; }
 .favoriten-titel { font-size: .78rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: #64748b;
-  margin: 0 .7rem; }
+  margin: 0; white-space: nowrap; }
 .favoriten-klappe { flex: none; width: 2.75rem; height: 2.75rem; display: flex; align-items: center; justify-content: center;
   border: 0; border-radius: 10px; background: transparent; color: #135e66; cursor: pointer; }
 @media (hover: hover) { .favoriten-klappe:hover { background: #e6ecf0; } }
-.favoriten-klappe:focus-visible { outline: 3px solid #4fe0dc; outline-offset: 1px; }
-.favoriten.zu .favoriten-titel, .favoriten.zu .favoriten-liste { display: none; }
+.favoriten-klappe:focus-visible { outline: 3px solid #4fe0dc; outline-offset: -3px; }
+.favoriten-titel, .favoriten-liste { transition: opacity var(--gleiten), visibility 0s; }
+.favoriten.zu .favoriten-titel, .favoriten.zu .favoriten-liste { opacity: 0; visibility: hidden;
+  transition: opacity var(--gleiten), visibility 0s .28s; }
 .favoriten-liste { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .15rem; }
 .favorit { display: flex; align-items: center; gap: .6rem; min-height: 2.75rem; padding: .45rem .7rem; border-radius: 10px;
   color: #1e3348; text-decoration: none; font-weight: 600; line-height: 1.25; }
@@ -56,12 +62,19 @@ html { -webkit-tap-highlight-color: transparent; }
 .favorit[aria-current=page] { background: #135e66; color: #fff; }
 .favorit[aria-current=page] svg, .favorit[aria-current=page] .favorit-ort { color: #d7e6ea; }
 @media (hover: hover) { .favorit:hover:not([aria-current]) { background: #e6ecf0; } }
-.favorit:focus-visible { outline: 3px solid #4fe0dc; outline-offset: 1px; }
+.favorit:focus-visible { outline: 3px solid #4fe0dc; outline-offset: -3px; }
 @media (max-width: 640px) {
   .start-rumpf { flex-direction: column; align-items: stretch; }
-  .favoriten { position: static; width: auto; max-height: none; padding: 1rem 1rem 0; }
-  .favoriten.zu { padding-right: 1rem; }
-  .favoriten.zu .favoriten-titel { display: block; }
+  .favoriten, .favoriten.zu { position: static; width: auto; height: auto; overflow: visible; padding: .6rem 1rem;
+    border-right: 0; border-bottom: 1px solid #dbe2ea; }
+  .favoriten-kopf, .favoriten-liste { width: auto; }
+  .favoriten-liste { max-height: 40rem; overflow: hidden;
+    transition: max-height var(--gleiten), opacity var(--gleiten), visibility 0s; }
+  .favoriten.zu .favoriten-titel { opacity: 1; visibility: visible; }
+  .favoriten.zu .favoriten-liste { max-height: 0; transition: max-height var(--gleiten), opacity var(--gleiten), visibility 0s .28s; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .favoriten, .favoriten-titel, .favoriten-liste, .favoriten.zu .favoriten-titel, .favoriten.zu .favoriten-liste { transition: none; }
 }
 
 /* Kacheln: Ordner wie die Stufen-Kacheln, Dokumente mit Vorschau der ersten Seite */

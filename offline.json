@@ -1,16 +1,16 @@
 {
- "version": "b6670b8cf7f2670e",
+ "version": "adefc50366423c29",
  "dateien": [
   {
    "url": "",
-   "hash": "a50feaed602ab06c",
+   "hash": "ac107d2133eb2190",
    "bytes": 8355,
    "art": "seite"
   },
   {
    "url": "app.css",
-   "hash": "8da54b264ba2b28e",
-   "bytes": 18994,
+   "hash": "6a002bebb5349adb",
+   "bytes": 20208,
    "art": "datei"
   },
   {
