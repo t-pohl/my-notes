@@ -867,7 +867,7 @@
      Ausprobiert an echten Strichen (Test/Hallo/Welt, 2,8 x gezoomt und 1 x): kleineres L laesst die Treppe stehen,
      groesseres rundet bei kleiner Schrift Ecken (W, e) sichtbar ab und laesst den Strich der Spitze nachlaufen; ohne
      q am Ende fehlen Haekchen am Strichende (a, l). */
-  const GLATT_R = .75, GLATT_L = 2.5, GLATT_MIN_R = .5, GLATT_MIN_L = 1.5;
+  const GLATT_R = 1, GLATT_L = 4, GLATT_MIN_R = .6, GLATT_MIN_L = 2.25;   // 11.12.: zuerst .75/2,5/.5/1,5, war zu schwach
   let glatt = null;                                        // {q, f: [x, y] px des Rahmens, r, L, bewegt}
   function glattAnfang(e, R) {
     const z = zoom(), p = [e.clientX - R.bl, e.clientY - R.bo];
