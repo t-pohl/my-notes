@@ -1,8 +1,9 @@
-// Einstellungen der Startseite: Geraete-Code fuer die Handschrift-Erkennung (TafelSchrift, tinte/schrift.js) und
-// die NAS-Sicherung (sicherung.js). Derselbe Code wie im Export-Dialog und in den Tafelbildern (localStorage
+// Einstellungen der Startseite: Geraete-Code fuer die Handschrift-Erkennung (TafelSchrift, tinte/schrift.js), die
+// NAS-Sicherung (sicherung.js) und die Lieferungen von stundenVorbereiten (eingang.js: Schalter "empfangen"). Derselbe Code wie im Export-Dialog und in den Tafelbildern (localStorage
 // 'tafelbild-handschrift' des Origins; die Home-Bildschirm-App hat ihren eigenen Speicher). Der Code selbst wird nie
 // angezeigt. Den Server fragt erst das Aufklappen, nicht jeder Besuch der Startseite.
 import * as Sicherung from './sicherung.js';
+import * as Eingang from './eingang.js';
 
 const ZUSTAND = {ok: 'verbunden', bereit: 'Erkennung startet noch', aus: 'Server nicht erreichbar',
   falsch: 'Code gilt nicht mehr', keiner: 'nicht eingerichtet'};
@@ -44,7 +45,42 @@ export function start() {
   const sicherungAuffrischen = () => { if (box.open) sicherungZeigen().catch(() => {}); };
   document.addEventListener('mynotes-sicherung', sicherungAuffrischen);
   document.addEventListener('tafel-geraetecode', sicherungAuffrischen);
-  box.addEventListener('toggle', () => { if (box.open) { pruefen(); sicherungZeigen().catch(() => {}); } });
+
+  // Lieferungen von stundenVorbereiten: nur mit Code und einem NAS, das sie kennt
+  const eingangWahl = $('.eingang-wahl'), eingangSchalter = $('.eingang-schalter'), eingangStand = $('.eingang-stand');
+  let eingangFehler = '';
+  async function eingangZeigen(fragen = false) {
+    const u = await Eingang.ueberblick({fragen});
+    if (!u.eingerichtet) { eingangWahl.hidden = eingangStand.hidden = true; return; }
+    if (fragen) eingangWahl.dataset.unterstuetzt = u.unterstuetzt === false ? 'nein' : 'ja';
+    eingangWahl.hidden = eingangWahl.dataset.unterstuetzt === 'nein';
+    eingangSchalter.checked = u.empfaenger === 'this';
+    const text = eingangFehler || (eingangWahl.hidden ? '' : [
+      {this: 'Dieses Gerät empfängt die Lieferungen.', other: 'Ein anderes Gerät empfängt die Lieferungen; einschalten holt sie hierher.',
+        none: 'Kein Gerät empfängt die Lieferungen.'}[u.empfaenger] || '',
+      u.empfaenger === 'this' && u.zuletzt && `Zuletzt angekommen: ${Sicherung.zeitText(u.zuletzt)}.`,
+      u.empfaenger === 'this' && u.fehler && `Zuletzt ging etwas schief: ${u.fehler}`].filter(Boolean).join(' '));
+    eingangStand.hidden = !text;
+    eingangStand.textContent = text;
+    eingangStand.toggleAttribute('data-fehler', Boolean(eingangFehler || (u.empfaenger === 'this' && u.fehler)));
+  }
+  const eingangAuffrischen = () => { if (box.open) eingangZeigen().catch(() => {}); };
+  document.addEventListener('mynotes-eingang', eingangAuffrischen);
+  document.addEventListener('tafel-geraetecode', () => { if (box.open) eingangZeigen(true).catch(() => {}); });
+  eingangSchalter.addEventListener('change', async () => {
+    eingangSchalter.disabled = true;
+    try { eingangFehler = await Eingang.empfangen(eingangSchalter.checked); }
+    finally { eingangSchalter.disabled = false; }
+    await eingangZeigen();
+  });
+
+  box.addEventListener('toggle', () => {
+    if (!box.open) return;
+    pruefen();
+    sicherungZeigen().catch(() => {});
+    eingangFehler = '';
+    eingangZeigen(true).catch(() => {});
+  });
   speichern.addEventListener('click', async () => {
     melden('');
     speichern.disabled = true; speichern.textContent = 'Prüfe …';

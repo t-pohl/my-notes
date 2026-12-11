@@ -73,6 +73,9 @@ if (/^#\/dok\//.test(location.hash)) document.documentElement.classList.add('im-
           gesichert (<code>Technical/My_Notes/Sicherung</code>). Ohne Code verlässt nichts dieses Gerät.</p>
         <p class="sicherung-stand" role="status" hidden></p>
         <p class="sicherung-fehler" hidden></p>
+        <label class="eingang-wahl" hidden><input type="checkbox" class="eingang-schalter">
+          Lieferungen von <code>stundenVorbereiten</code> auf diesem Gerät empfangen</label>
+        <p class="eingang-stand" role="status" hidden></p>
         <textarea class="code-feld" rows="2" aria-label="Geräte-Code" placeholder="https://…#…" autocapitalize="off"
           autocomplete="off" spellcheck="false"></textarea>
         <p class="code-meldung" role="status" hidden></p>

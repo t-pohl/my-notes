@@ -19,8 +19,8 @@ const SITZUNG = 'sicherung';        // {aufNas: [dokId], fehler: Text | null, zu
 
 let uhr = null, laeuft = false, nochmal = false, pauseBis = 0, pause = 0, gesperrt = false, aktuell = null;
 
-// Adresse und Schluessel: aus dem Code https://<nas>/api/ocr#KEY wird https://<nas>/api/notes
-function zugang() {
+// Adresse und Schluessel: aus dem Code https://<nas>/api/ocr#KEY wird https://<nas>/api/notes (auch fuer eingang.js)
+export function zugang() {
   const z = window.TafelSchrift && window.TafelSchrift.zugang && window.TafelSchrift.zugang();
   return z ? {basis: new URL('../notes', z.basis.replace(/\/*$/, '/')).href, schluessel: z.schluessel} : null;
 }
@@ -179,6 +179,14 @@ async function abarbeiten(z) {
     aktuell = null;
     melden();
   }
+}
+
+// Sofort sichern und warten, bis der Lauf fertig ist (eingang.js: bevor es Geliefertes loescht)
+export async function jetzt() {
+  for (let i = 0; laeuft && i < 6000; i++) await new Promise(ok => setTimeout(ok, 100));
+  clearTimeout(uhr);
+  uhr = null;
+  await laufen();
 }
 
 // Einmal nach DOMContentLoaded (app.js)

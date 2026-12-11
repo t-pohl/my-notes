@@ -8,6 +8,7 @@ import * as Editor from './editor.js';
 import {beimNeuladen} from './offline.js';
 import * as Geraetecode from './geraetecode.js';
 import * as Sicherung from './sicherung.js';
+import * as Eingang from './eingang.js';
 import './bilder.js';                 // Ablage fuer tinte/bild.js
 import {bilderAufraeumen} from './speicher.js';
 
@@ -47,6 +48,7 @@ bereit.then(() => {
   Editor.start(ordner => { location.hash = Start.ordnerHref(ordner); });
   Geraetecode.start();
   Sicherung.start();
+  Eingang.start();
 });
 // Bilder, die keine Notiz mehr braucht: nur beim Start (dann gibt es keinen Rueckgaengig-Verlauf, der sie zurueckholt)
 bilderAufraeumen().catch(err => console.warn('myNotes: Bilder nicht aufgeraeumt', err));

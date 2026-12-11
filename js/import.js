@@ -7,6 +7,8 @@
 // (billig); pdf-lib wird nur dann geladen. Ein Export einer leeren Notiz ("＋ Notiz", nur Plus-Seiten) wird wieder
 // eine leere Notiz ohne Original.
 // fuellen: "Bildschirm fuellen" (Haekchen neben dem Import-Knopf, start.js) wird dok.fuellen (seiten.js).
+// titel, eingang: eine Lieferung von stundenVorbereiten (eingang.js) gibt den Titel vor und vermerkt ihre Herkunft
+// (dok.eingang); ein bearbeitbares PDF bringt sein eingang im Anhang mit.
 import {oeffnen} from './pdf.js';
 import {dokumentAnlegen, dokumenteIn, neueId} from './speicher.js';
 import {freierTitel} from './namen.js';
@@ -90,6 +92,14 @@ function strichPruefen(s, bilder) {
   return pkte.length ? {farbe: s.farbe.toLowerCase(), breite: s.breite, ...(s.marker ? {marker: true} : {}), pkte} : null;
 }
 
+// Herkunft einer Lieferung (Parameter oder Anhang): {sha256, name, herkunft, behalten} oder null
+export function eingangPruefen(e) {
+  if (!e || typeof e !== 'object' || typeof e.sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(e.sha256)
+      || typeof e.name !== 'string' || !e.name || e.name.length > 300
+      || typeof e.herkunft !== 'string' || e.herkunft.length > 1000) return null;
+  return {sha256: e.sha256, name: e.name, herkunft: e.herkunft, behalten: e.behalten === true};
+}
+
 // Erkannte Handschrift aus dem Anhang: [[Fingerabdruck, Text]] und Kaesten {s, x, y, w, h} (nur gueltige Werte)
 function ocrPruefen(ocr) {
   return (Array.isArray(ocr) ? ocr : []).filter(e => Array.isArray(e) && typeof e[0] === 'string' && e[0].length < 64
@@ -126,7 +136,7 @@ async function oeffnenLesbar(daten, name) {
 
 // Eine Datei (File) in den Ordner (id | null) importieren. -> {dok, hinweis}; Fehler mit lesbarer Meldung (SchonDa:
 // liegt dort schon). hinweis: Notizen wieder bearbeitbar bzw. eingebrannt (bearbeitbares PDF), sonst ''
-export async function importieren(datei, ordner, {fuellen = false} = {}) {
+export async function importieren(datei, ordner, {fuellen = false, titel: vorgabe = '', eingang = null} = {}) {
   const daten = new Uint8Array(await datei.arrayBuffer());
   if (!istPdf(daten)) throw new Error(`${datei.name}: ist kein PDF.`);
   const hash = await sha256(daten), hier = await dokumenteIn(ordner);
@@ -158,6 +168,8 @@ export async function importieren(datei, ordner, {fuellen = false} = {}) {
       }
     }
     const jetzt = Date.now();
+    if (vorgabe && vorgabe.trim()) titel = vorgabe.trim();
+    const herkunft = eingangPruefen(eingang) || (z && eingangPruefen(z.eingang));
     titel = freierTitel(titel, hier.map(d => d.titel));
     let seiten, notizen = [], bilder = [];
     if (z) {
@@ -174,7 +186,7 @@ export async function importieren(datei, ordner, {fuellen = false} = {}) {
       }
     } else seiten = await seitenGroessen(doc, doc.numPages);
     const dok = {id: neueId(), titel, ordner, erstellt: jetzt, geaendert: jetzt, quelle, bytes: original ? original.byteLength : 0,
-      ...(quelle !== hash ? {datei: hash} : {}), fuellen: !!(original && fuellen), seiten, vorschau: original ? await vorschau(doc) : null, gesichert: null};
+      ...(quelle !== hash ? {datei: hash} : {}), ...(herkunft ? {eingang: herkunft} : {}), fuellen: !!(original && fuellen), seiten, vorschau: original ? await vorschau(doc) : null, gesichert: null};
     const puffer = original && original.buffer.slice(original.byteOffset, original.byteOffset + original.byteLength);
     try { await dokumentAnlegen(dok, puffer, notizen, bilder); }
     catch (e) { throw new Error(`${datei.name}: lässt sich nicht speichern (${e && e.message || e}).`); }

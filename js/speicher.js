@@ -14,7 +14,10 @@
 //                       (w, h: Groesse der angezeigten Seite in pt, nach /Rotate; Reihenfolge = Reihenfolge im Dokument),
 //               vorschau (ArrayBuffer, JPEG der ersten Seite; null bei leeren Notizen: die Kachel zeigt Karo),
 //               gesichert (letzte NAS-Sicherung, sicherung.js: {zeit, stand: geaendert beim Hochladen,
-//                          ziel: Ordner und Titel als JSON} | null)}
+//                          ziel: Ordner und Titel als JSON} | null),
+//               eingang? (nur, was stundenVorbereiten geliefert hat, eingang.js: {sha256 des gelieferten PDFs, name
+//                         (Dateiname mit Flags), herkunft (Stundenordner unter ~/Schule), behalten (Flag k: die
+//                         naechste Lieferung entfernt es nicht)}; steht auch im Anhang des Exports)}
 //   originale  SHA-256 -> ArrayBuffer des unveraenderten PDFs (dasselbe PDF zweimal importiert: nur einmal gespeichert)
 //   notizen    [dokId, seitenId] -> {striche: [{farbe, breite, marker?, pkte: Float32Array [x0, y0, x1, ...]}],
 //                                    ocr?: [[Fingerabdruck, Text]], texte?: [{s, x, y, w, h}]}
@@ -26,7 +29,8 @@
 //   bilder     SHA-256 der Bilddatei -> {typ ('image/png' | 'image/jpeg'), daten (ArrayBuffer), breite, hoehe (px)}
 //               (seit Version 2; dasselbe Bild nur einmal; nicht mehr gebrauchte raeumt bilderAufraeumen() beim
 //               Start weg - nie waehrend des Bearbeitens: Rueckgaengig kann ein geloeschtes Bild zurueckholen)
-//   sitzung    Schluessel -> Wert ('editor': {offen: [{id, seite}], aktiv}; 'sicherung': sicherung.js)
+//   sitzung    Schluessel -> Wert ('editor': {offen: [{id, seite}], aktiv}; 'sicherung': sicherung.js;
+//               'eingang': eingang.js)
 // Nach jeder Aenderung an Ordnern, Dokumenten oder Notizen (nicht: Sitzung, Sicherungsvermerk, Favorit) das Ereignis
 // 'mynotes-ablage' am document: die NAS-Sicherung wartet auf Ruhe.
 const NAME = 'mynotes', VERSION = 2;

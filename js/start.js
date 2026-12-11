@@ -128,6 +128,12 @@ async function markenAktualisieren() {
   }
 }
 document.addEventListener('mynotes-sicherung', () => { markenAktualisieren().catch(() => {}); });
+// Lieferungen von stundenVorbereiten (eingang.js): melden, was kam, und neu zeichnen (nur auf der Startseite)
+document.addEventListener('mynotes-eingang', ev => {
+  if (document.documentElement.classList.contains('im-editor')) return;
+  if (ev.detail && ev.detail.text) melden(ev.detail.text);
+  zeichnen().catch(() => {});
+});
 
 // Seitenleiste "Favoriten": alle Ordner mit favorit, alphabetisch; der aktuelle Ordner ist markiert. Gibt es zwei
 // Favoriten mit demselben Namen, steht darunter, in welchem Ordner sie liegen.

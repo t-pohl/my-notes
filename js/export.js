@@ -326,8 +326,10 @@ async function erzeugen(L, dok, original, notizen, eintraege, indizes, alle, bil
       bilder[id] = {typ: b.typ, breite: b.breite, hoehe: b.hoehe, datei};
       await pdf.attach(new Uint8Array(b.daten), datei, {mimeType: b.typ, description: 'myNotes: eingefügtes Bild'});
     }
+    // eingang: woher eine Lieferung von stundenVorbereiten kam (eingang.js); damit legt der Laptop das Beschriebene
+    // aus der NAS-Sicherung in Aus_der_Stunde ab
     await pdf.attach(new TextEncoder().encode(JSON.stringify({format: FORMAT, version: VERSION, titel: dok.titel, seiten,
-      ...(Object.keys(bilder).length ? {bilder} : {})})),
+      ...(Object.keys(bilder).length ? {bilder} : {}), ...(dok.eingang ? {eingang: dok.eingang} : {})})),
       ANHANG, {mimeType: 'application/json',
         description: 'myNotes: Notizen zum Weiterbearbeiten (das PDF wieder in myNotes importieren)'});
   }
@@ -363,7 +365,8 @@ function aufraeumen(L, pdf) {
 
 // Bearbeitbares myNotes-PDF zurueck in Original und Notizen. -> {original (Uint8Array; null: leere Notiz, nur
 // Plus-Seiten), titel, seiten: [{art, index |
-// vorlage, w, h}], striche, texte, ocr: je Seite, ungeprueft, bilder: [{id, typ, daten, breite, hoehe}] ungeprueft} oder null (kein Anhang: normales PDF) oder {eingebrannt: true}
+// vorlage, w, h}], striche, texte, ocr: je Seite, ungeprueft, bilder: [{id, typ, daten, breite, hoehe}] ungeprueft,
+// eingang ungeprueft} oder null (kein Anhang: normales PDF) oder {eingebrannt: true}
 // (Anhang da, aber das PDF passt nicht mehr dazu, oder eine neuere Fassung).
 export async function zerlegen(bytes) {
   const L = await pdfLib(), N = L.PDFName.of, nein = {eingebrannt: true};
@@ -423,5 +426,5 @@ export async function zerlegen(bytes) {
     seiten: d.seiten.map(s => (s.art === 'quelle' ? {art: 'quelle', index: s.index, w: s.w, h: s.h}
       : {art: 'neu', vorlage: s.vorlage || 'kariert', w: s.w, h: s.h})),
     striche: d.seiten.map(s => s.striche || []), texte: d.seiten.map(s => s.texte || []), ocr: d.seiten.map(s => s.ocr),
-    bilder};
+    bilder, eingang: d.eingang};
 }

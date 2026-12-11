@@ -1,16 +1,16 @@
 {
- "version": "db6b65451e73b73f",
+ "version": "169c55c1c365c138",
  "dateien": [
   {
    "url": "",
-   "hash": "3ba0d956996cbfbf",
-   "bytes": 9987,
+   "hash": "36480499b0069fc6",
+   "bytes": 10232,
    "art": "seite"
   },
   {
    "url": "app.css",
-   "hash": "a52353bbe15c82a5",
-   "bytes": 30670,
+   "hash": "f9ec3bf76c38f95f",
+   "bytes": 30960,
    "art": "datei"
   },
   {
@@ -39,8 +39,8 @@
   },
   {
    "url": "js/app.js",
-   "hash": "10a44485a3c6e1a8",
-   "bytes": 2439,
+   "hash": "71256e2fc270b2c0",
+   "bytes": 2499,
    "art": "datei"
   },
   {
@@ -56,9 +56,15 @@
    "art": "datei"
   },
   {
+   "url": "js/eingang.js",
+   "hash": "c66b689426d277e7",
+   "bytes": 11511,
+   "art": "datei"
+  },
+  {
    "url": "js/export.js",
-   "hash": "233576a6c2933d67",
-   "bytes": 23683,
+   "hash": "1e5813e1f840597a",
+   "bytes": 23941,
    "art": "datei"
   },
   {
@@ -69,14 +75,14 @@
   },
   {
    "url": "js/geraetecode.js",
-   "hash": "3f349d3e992f045e",
-   "bytes": 3311,
+   "hash": "c307a25a16afba1a",
+   "bytes": 5358,
    "art": "datei"
   },
   {
    "url": "js/import.js",
-   "hash": "69f39684dec11ae8",
-   "bytes": 10071,
+   "hash": "39086e26cf8fc27f",
+   "bytes": 10969,
    "art": "datei"
   },
   {
@@ -123,20 +129,20 @@
   },
   {
    "url": "js/sicherung.js",
-   "hash": "a15d2621f8b879cb",
-   "bytes": 9396,
+   "hash": "30d91f24307f6bd0",
+   "bytes": 9700,
    "art": "datei"
   },
   {
    "url": "js/speicher.js",
-   "hash": "d030536da0ae1d81",
-   "bytes": 15554,
+   "hash": "8bf8cc2280e5751f",
+   "bytes": 15926,
    "art": "datei"
   },
   {
    "url": "js/start.js",
-   "hash": "df508801c56ff51f",
-   "bytes": 39740,
+   "hash": "4beab006bfa5d61f",
+   "bytes": 40069,
    "art": "datei"
   },
   {
