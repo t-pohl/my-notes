@@ -35,20 +35,22 @@ if (/^#\/dok\//.test(location.hash)) document.documentElement.classList.add('im-
   </nav>
   <main>
     <nav class="krumen" aria-label="Ordnerpfad"></nav>
-    <h1 class="ordner-titel">Home</h1>
+    <div class="titel-zeile">
+      <h1 class="ordner-titel">Home</h1>
+      <a class="knopf letztes-dokument" hidden><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.35-5.65"/><path d="M4 4v4.5h4.5"/><path d="M12 8v4.2l2.8 1.8"/></g></svg><span class="letztes-titel"></span></a>
+    </div>
     <div class="dateien">
       <div class="start-knoepfe">
-        <button type="button" class="knopf neuer-ordner">＋ Ordner</button>
-        <button type="button" class="knopf neue-notiz" title="Leere karierte Notiz (A4 hoch)">＋ Notiz</button>
-        <label class="knopf knopf-haupt importieren">PDF importieren<input type="file" accept="application/pdf,.pdf" multiple></label>
-        <label class="fuellen-wahl" title="Neu importierte PDFs nutzen im Editor die ganze Fläche: Querformat wird dafür leicht gestreckt, Hochformat füllt die Breite und scrollt. Der Export behält das Originalformat. Je Dokument im Menü ⋯ umschaltbar."><input type="checkbox" class="import-fuellen" checked> Bildschirm füllen</label>
-        <button type="button" class="knopf auswaehlen" title="Mehrere Ordner und Dokumente auswählen (auch: Kachel mit zwei Fingern halten)" hidden>Auswählen</button>
+        <label class="knopf knopf-haupt knopf-symbol importieren" title="PDF importieren (oder PDFs hierher ziehen)"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5v11"/><path d="M7.5 10 12 14.5 16.5 10"/><path d="M4 14.5v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></g></svg><input type="file" accept="application/pdf,.pdf" multiple aria-label="PDF importieren"></label>
+        <label class="fuellen-wahl" title="Bildschirm füllen: Neu importierte PDFs nutzen im Editor die ganze Fläche: Querformat wird dafür leicht gestreckt, Hochformat füllt die Breite und scrollt. Der Export behält das Originalformat. Je Dokument im Menü ⋯ umschaltbar."><input type="checkbox" class="import-fuellen" checked aria-label="Bildschirm füllen (für neu importierte PDFs)"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/><path d="M4 4l5.5 5.5M20 4l-5.5 5.5M4 20l5.5-5.5M20 20l-5.5-5.5"/></g></svg></label>
+        <button type="button" class="knopf knopf-symbol neue-notiz" title="Neue Notiz: leere karierte Seite (A4 hoch)" aria-label="Neue Notiz"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5h8l4 4v13H6z"/><path d="M14 3.5v4h4"/><path d="M12 11v6M9 14h6"/></g></svg></button>
+        <button type="button" class="knopf knopf-symbol neuer-ordner" title="Neuer Ordner" aria-label="Neuer Ordner"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 6.5a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2v8.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/><path d="M12 10.5v6M9 13.5h6"/></g></svg></button>
+        <button type="button" class="knopf knopf-symbol auswaehlen" title="Auswählen: mehrere Ordner und Dokumente (auch: Kachel mit zwei Fingern halten)" aria-label="Auswählen" hidden><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M8.2 12.3l2.6 2.6 5-5.2"/></g></svg></button>
+        <button type="button" class="knopf knopf-symbol eingang-jetzt" title="Vorbereitung syncen: Lieferungen von stundenVorbereiten jetzt abholen" aria-label="Vorbereitung syncen" hidden><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.35-5.65"/><path d="M20 4v4.5h-4.5"/></g></svg></button>
         <div class="ansicht-wahl" role="group" aria-label="Ansicht" hidden>
           <button type="button" class="ansicht-kacheln" aria-pressed="true" title="Als Kacheln zeigen" aria-label="Kacheln"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></g></svg></button>
           <button type="button" class="ansicht-liste" aria-pressed="false" title="Als Liste zeigen" aria-label="Liste"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M9 6h11.5M9 12h11.5M9 18h11.5"/><path d="M4 6h.5M4 12h.5M4 18h.5" stroke-width="2.6"/></g></svg></button>
         </div>
-        <button type="button" class="knopf eingang-jetzt" title="Lieferungen von stundenVorbereiten jetzt abholen" hidden>Vorbereitung syncen</button>
-        <a class="knopf letztes-dokument" hidden>Letztes Dokument <span class="letztes-titel"></span></a>
       </div>
       <div class="mehrfach-leiste" role="toolbar" aria-label="Auswahl" hidden>
         <span class="mehrfach-zahl" role="status"></span>
@@ -59,7 +61,7 @@ if (/^#\/dok\//.test(location.hash)) document.documentElement.classList.add('im-
       </div>
       <p class="start-meldung" role="status" hidden></p>
       <div class="kacheln"></div>
-      <p class="leer" hidden>Noch nichts hier. „＋ Notiz“ für eine leere karierte Notiz, „PDF importieren“ oder PDFs hierher ziehen; mit „＋ Ordner“ ordnen.</p>
+      <p class="leer" hidden>Noch nichts hier. Oben links: <svg class="leer-symbol" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5v11"/><path d="M7.5 10 12 14.5 16.5 10"/><path d="M4 14.5v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></g></svg> PDF importieren (oder PDFs hierher ziehen), <svg class="leer-symbol" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5h8l4 4v13H6z"/><path d="M14 3.5v4h4"/><path d="M12 11v6M9 14h6"/></g></svg> leere karierte Notiz, <svg class="leer-symbol" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 6.5a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2v8.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/><path d="M12 10.5v6M9 13.5h6"/></g></svg> Ordner zum Ordnen.</p>
     </div>
     <section class="einstellungen" aria-label="Einstellungen" hidden>
       <p class="offline-status" hidden></p>

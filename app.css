@@ -5,26 +5,39 @@
    nach dem Tippen haengen. */
 html { -webkit-tap-highlight-color: transparent; }
 .leiste { padding-top: max(.8rem, env(safe-area-inset-top)); }
-.start-knoepfe { display: flex; flex-wrap: wrap; gap: .6rem; margin: .6rem 0 1.2rem; }
+/* Zeile der Ueberschrift: links der Ordnername, rechts "Letztes Dokument" (Uhr-Symbol, Titel gekuerzt) */
+.titel-zeile { display: flex; flex-wrap: wrap; align-items: center; column-gap: 1rem; row-gap: .3rem; margin-bottom: .5rem; }
+.titel-zeile .ordner-titel { flex: 1 1 auto; min-width: 0; margin: 0; overflow-wrap: anywhere; }
+/* Knopfzeile ueber den Kacheln: kleine Symbol-Knoepfe (.knopf-symbol, Name im title/aria-label), so hoch wie der
+   Umschalter Kacheln|Liste; der Umschalter steht rechts */
+.start-knoepfe { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: 0 0 1rem; }
 .knopf { display: inline-flex; align-items: center; gap: .4rem; border: 1px solid #cbd5e1; background: #fff; color: #1e3348;
   font: 600 1rem/1.2 inherit; font-family: inherit; padding: .55rem 1rem; border-radius: 999px; cursor: pointer;
   -webkit-user-select: none; user-select: none; }
 @media (hover: hover) { .knopf:hover { background: #eef2f5; } }
 .knopf-haupt { background: #135e66; border-color: #135e66; color: #fff; }
-/* Rechts in der Knopfzeile: Kacheln|Liste, "Vorbereitung syncen" (start.js, nur auf dem Empfaenger), Letztes Dokument
-   (mit dem Titel, gekuerzt). Der erste sichtbare davon schiebt die Gruppe nach rechts. */
-.letztes-dokument, .eingang-jetzt { margin-left: auto; }
-.letztes-dokument { text-decoration: none; max-width: min(26rem, 100%); }
-.letztes-dokument[hidden], .eingang-jetzt[hidden] { display: none; }
-.ansicht-wahl:not([hidden]) ~ :is(.eingang-jetzt, .letztes-dokument),
-.eingang-jetzt:not([hidden]) ~ .letztes-dokument { margin-left: 0; }
-.eingang-jetzt:disabled { opacity: .6; cursor: default; }
-.letztes-titel { font-weight: 400; color: #64748b; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (hover: hover) { .knopf-haupt:hover { background: #0f4d54; } }
-/* Haekchen "Bildschirm fuellen" neben dem Import (gilt fuer die naechsten Importe, start.js merkt es sich) */
-.fuellen-wahl { display: inline-flex; align-items: center; gap: .4rem; color: #1e3348; font-weight: 600; cursor: pointer;
+.knopf-symbol { width: 2.6rem; height: 2.6rem; padding: 0; justify-content: center; flex: none; box-sizing: border-box; }
+.knopf-symbol svg { flex: none; }
+.knopf-symbol[hidden] { display: none; }
+.knopf-symbol:disabled { cursor: default; }
+/* Vorbereitung syncen: das Symbol dreht sich, solange abgeholt wird */
+.eingang-jetzt.laeuft svg { animation: drehen 1s linear infinite; }
+@keyframes drehen { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .eingang-jetzt.laeuft svg { animation: none; } .eingang-jetzt.laeuft { opacity: .6; } }
+.letztes-dokument { flex: 0 1 auto; margin-left: auto; text-decoration: none; max-width: min(22rem, 100%);
+  padding: .45rem .9rem .45rem .7rem; box-sizing: border-box; min-height: 2.6rem; }
+.letztes-dokument[hidden] { display: none; }
+.letztes-dokument svg { flex: none; color: #135e66; }
+.letztes-titel { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Haekchen "Bildschirm fuellen" neben dem Import (gilt fuer die naechsten Importe, start.js merkt es sich), mit Symbol */
+.fuellen-wahl { display: inline-flex; align-items: center; gap: .3rem; height: 2.6rem; color: #1e3348; cursor: pointer;
   -webkit-user-select: none; user-select: none; padding: 0 .3rem; }
 .fuellen-wahl input { width: 1.15rem; height: 1.15rem; margin: 0; accent-color: #135e66; cursor: pointer; }
+.fuellen-wahl svg { flex: none; color: #135e66; }
+.fuellen-wahl:has(input:not(:checked)) svg { color: #94a3b8; }
+/* Leer-Hinweis: dieselben Symbole klein im Text */
+.leer-symbol { vertical-align: -.2em; color: #135e66; }
 .kachel-menue .schalter::before { content: "✓"; display: inline-block; width: 1.2em; visibility: hidden; }
 .kachel-menue .schalter[aria-checked=true]::before { visibility: visible; }
 .importieren input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
@@ -92,6 +105,8 @@ html { -webkit-tap-highlight-color: transparent; }
 }
 @media (max-width: 640px) {
   .start-rumpf { flex-direction: column; align-items: stretch; }
+  /* main hat margin auto (stil.css): ohne feste Breite wuerde es so breit wie sein Inhalt statt wie der Bildschirm */
+  .start-rumpf > main { width: 100%; box-sizing: border-box; }
   .seitenleiste { position: static; width: auto; height: auto; overflow: visible; padding: .6rem 1rem;
     border-right: 0; border-bottom: 1px solid #dbe2ea; }
   .leiste-kopf { margin-bottom: .2rem; }
@@ -137,11 +152,11 @@ html { -webkit-tap-highlight-color: transparent; }
 .kachel-menue .loeschen { color: #b91c1c; }
 .kachel-menue .loeschen.sicher { background: #dc2626; color: #fff; }
 
-/* Umschalter Kacheln | Liste (start.js) rechts in der Knopfzeile, vor "Letztes Dokument" */
-.ansicht-wahl { display: inline-flex; margin-left: auto; padding: 2px; border: 1px solid #cbd5e1; border-radius: 999px;
+/* Umschalter Kacheln | Liste (start.js) rechts in der Knopfzeile */
+.ansicht-wahl { display: inline-flex; margin-left: auto; box-sizing: border-box; height: 2.6rem; padding: 2px; border: 1px solid #cbd5e1; border-radius: 999px;
   background: #fff; }
 .ansicht-wahl[hidden] { display: none; }
-.ansicht-wahl button { display: flex; align-items: center; justify-content: center; width: 2.75rem; height: 2.3rem;
+.ansicht-wahl button { display: flex; align-items: center; justify-content: center; width: 2.75rem; height: 100%;
   border: 0; border-radius: 999px; background: transparent; color: #64748b; cursor: pointer; }
 @media (hover: hover) { .ansicht-wahl button:hover:not([aria-pressed=true]) { background: #eef2f5; color: #1e3348; } }
 .ansicht-wahl button[aria-pressed=true] { background: #135e66; color: #fff; }

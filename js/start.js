@@ -1,5 +1,8 @@
 // Startseite von myNotes: Ordner und Dokumente als Kacheln (Aussehen aus stil.css wie die Schul-Websites),
-// Krumenpfad, "+ Ordner", "+ Notiz" (leere karierte Notiz, A4 hoch), "PDF importieren" (auch per Ziehen), je Kachel ein Menue: Umbenennen, Verschieben, Loeschen.
+// Krumenpfad, ueber den Kacheln eine Zeile kleiner Symbol-Knoepfe (Name im title und aria-label): "PDF importieren"
+// (auch per Ziehen), "Bildschirm fuellen", "Neue Notiz" (leere karierte Notiz, A4 hoch), "Neuer Ordner", "Auswählen",
+// "Vorbereitung syncen", rechts Kacheln|Liste. Je Kachel ein Menue: Umbenennen, Verschieben, Loeschen.
+// "Letztes Dokument" (Uhr-Symbol und Titel) steht rechts neben der Ueberschrift.
 // "Bildschirm fuellen" (dok.fuellen, seiten.js): Haekchen neben dem Import fuer neue PDFs (voreingestellt an, gemerkt in
 // localStorage), je PDF-Dokument im Menue der Kachel umschaltbar.
 // Seitenleiste links (im Editor nicht, die Startseite ist dann weg): "Home" (oberste Ebene), darunter die Favoriten
@@ -7,8 +10,9 @@
 // "Einstellungen" (eigene Seite #/einstellungen statt der Kacheln). Der kleine Knopf oben rechts klappt sie zu einer
 // schmalen Leiste ein (nur Symbole, bei Favoriten darunter die ersten vier Zeichen) und wieder aus (gemerkt in
 // localStorage).
-// "Vorbereitung syncen" (vor "Letztes Dokument", nur auf dem Geraet, das die Lieferungen von stundenVorbereiten
-// empfaengt, eingang.js): holt sie sofort und sagt in der Meldungszeile, was dabei herauskam.
+// "Vorbereitung syncen" (Symbol-Knopf nach "Auswählen", nur auf dem Geraet, das die Lieferungen von stundenVorbereiten
+// empfaengt, eingang.js): holt sie sofort (das Symbol dreht sich solange) und sagt in der Meldungszeile, was dabei
+// herauskam.
 // Farbe (ordner.farbe, farben.js): je Ordner im Menue der Kachel ("Farbe …": Vorgaben, Farbwaehler, Hexcode); faerbt
 // die Kacheln des Ordners, seiner Unterordner (ohne eigene Farbe) und ihrer Dokumente und die Eintraege der Seitenleiste.
 // Auswahl (wie Goodnotes): eine Kachel mit zwei Fingern halten oder "Auswählen" - dann waehlt ein Tipp Kacheln an und ab,
@@ -30,7 +34,7 @@ const $ = sel => document.querySelector(sel);
 const kacheln = $('.kacheln'), krumen = $('.krumen'), titel = $('.ordner-titel'), leer = $('.leer');
 const meldungZeile = $('.start-meldung'), speicherZeile = $('.speicher-status');
 const leiste = $('.seitenleiste'), favoritenListe = $('.favoriten-liste');
-const dateien = $('.dateien'), einstellungen = $('.einstellungen');
+const dateien = $('.dateien'), einstellungen = $('.einstellungen'), letztes = $('.letztes-dokument');
 const WURZEL = 'Home', NAME_MAX = 120, SICHER_MS = 4000, NOTIZ = 'Notiz';
 let ordner = null;            // aktueller Ordner (id) oder null
 let einstellungenAn = false;  // statt der Kacheln die Einstellungen (#/einstellungen)
@@ -68,43 +72,48 @@ function seiteWaehlen(an) {
   einstellungenAn = an;
   dateien.hidden = an;
   einstellungen.hidden = !an;
-  if (an) { krumen.hidden = true; titel.textContent = 'Einstellungen'; document.title = 'Einstellungen · myNotes'; }
+  if (an) {
+    krumen.hidden = letztes.hidden = true;
+    titel.textContent = 'Einstellungen';
+    document.title = 'Einstellungen · myNotes';
+  }
   for (const a of leiste.querySelectorAll('.leiste-eintrag')) a.removeAttribute('aria-current');
   if (an) leiste.querySelector('.leiste-einstellungen').setAttribute('aria-current', 'page');
 }
 
 // "Vorbereitung syncen": nur, solange dieses Geraet die Lieferungen empfaengt (der gemerkte Stand, ohne das NAS zu
 // fragen; antwortet es spaeter "ein anderes", meldet eingang.js das und der Knopf verschwindet)
-const syncKnopf = $('.eingang-jetzt'), SYNC_TEXT = syncKnopf.textContent;
+const syncKnopf = $('.eingang-jetzt');
 async function syncAnzeigen() {
   const u = await Eingang.ueberblick().catch(() => null);
   syncKnopf.hidden = !(u && u.eingerichtet && u.empfaenger === 'this');
 }
 syncKnopf.addEventListener('click', async () => {
   syncKnopf.disabled = true;
-  syncKnopf.textContent = 'Synce …';
+  syncKnopf.classList.add('laeuft');
+  syncKnopf.setAttribute('aria-busy', 'true');
   melden('');
   let e;
   try { e = await Eingang.jetzt(); }
   catch (err) { e = {text: String((err && err.message) || err), fehler: true}; }
-  finally { syncKnopf.disabled = false; syncKnopf.textContent = SYNC_TEXT; }
+  finally { syncKnopf.disabled = false; syncKnopf.classList.remove('laeuft'); syncKnopf.removeAttribute('aria-busy'); }
   melden(e.text, e.fehler);
   syncAnzeigen().catch(() => {});
 });
 document.addEventListener('tafel-geraetecode', () => { syncAnzeigen().catch(() => {}); });
 
 // "Letztes Dokument": zurueck in den Reiter, der im Editor zuletzt aktiv war (Sitzung 'editor', editor.js),
-// auf der Seite, auf der er stand. Nur, wenn es das Dokument noch gibt.
-const letztes = $('.letztes-dokument');
+// auf der Seite, auf der er stand. Nur, wenn es das Dokument noch gibt (und nicht in den Einstellungen).
 async function letztesAnzeigen() {
   const s = await S.sitzungLesen('editor').catch(() => null);
   const offen = (s && s.offen) || [];
   const id = (s && s.aktiv) || (offen.length ? offen[offen.length - 1].id : null);
   const dok = id ? await S.dokumentHolen(id).catch(() => null) : null;
-  letztes.hidden = !dok;
+  letztes.hidden = !dok || einstellungenAn;
   if (!dok) { letztes.removeAttribute('href'); return; }
   letztes.href = `#/dok/${encodeURIComponent(dok.id)}`;
-  letztes.title = `„${dok.titel}“ öffnen`;
+  letztes.title = `Letztes Dokument: „${dok.titel}“ öffnen`;
+  letztes.setAttribute('aria-label', `Letztes Dokument: ${dok.titel}`);
   letztes.querySelector('.letztes-titel').textContent = dok.titel;
 }
 
