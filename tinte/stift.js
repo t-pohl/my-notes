@@ -852,6 +852,37 @@
     return {x0: b.links - r.left, y0: b.oben - r.top, w, h: b.hoehe || 1, bl: b.links, bo: b.oben, cm, e: cm / LINEAL_CM};
   }
   const pos = (e, R = rahmen()) => [(e.clientX - R.bl) / R.w, (e.clientY - R.bo) / R.h];
+  /* Glaetten wie in Goodnotes, schon beim Schreiben (gespeichert wird, was man sieht; nichts aendert sich danach).
+     Safari meldet den Pencil auf ein Raster von 1/devicePixelRatio Client-px (iPad: 0,5 px, gemessen an Strichen aus
+     der NAS-Sicherung); hineingezoomt ist das eine sichtbare Treppe, dazu kleine Haken beim Aufsetzen und Abheben.
+     Zwei Schritte je gemeldetem Punkt, in px des Rahmens (folgen dem Scrollen), unabhaengig von der Zahl der Punkte
+     je Sekunde (Pencil 240 Hz, Maus 60 Hz, Tests):
+     1. Totzone (Seil): Der Punkt q folgt der Stiftspitze erst, wenn sie weiter als r weg ist, und bleibt dann r hinter
+        ihr. Zittern und Haken unter r verschwinden ganz.
+     2. Glaettung ueber den Weg: f rueckt um den Anteil 1 - exp(-s / L) auf q zu (s: wie weit q gerade gerueckt ist),
+        also ein gleitender Mittelwert ueber etwa L px Weg, nicht ueber eine Zeit.
+     Gespeichert wird f; beim Absetzen kommt q als letzter Punkt dazu (das Ende ist bis auf r da, wo der Stift abhob).
+     r und L gelten in px auf dem Bildschirm (hineingezoomt kleiner in Client-px), aber nie unter dem Raster des
+     Pencils (GLATT_MIN_*). Mehr kostet es nicht: ein paar Rechenschritte je Punkt, gezeichnet wird wie bisher.
+     Ausprobiert an echten Strichen (Test/Hallo/Welt, 2,8 x gezoomt und 1 x): kleineres L laesst die Treppe stehen,
+     groesseres rundet bei kleiner Schrift Ecken (W, e) sichtbar ab und laesst den Strich der Spitze nachlaufen; ohne
+     q am Ende fehlen Haekchen am Strichende (a, l). */
+  const GLATT_R = .75, GLATT_L = 2.5, GLATT_MIN_R = .5, GLATT_MIN_L = 1.5;
+  let glatt = null;                                        // {q, f: [x, y] px des Rahmens, r, L, bewegt}
+  function glattAnfang(e, R) {
+    const z = zoom(), p = [e.clientX - R.bl, e.clientY - R.bo];
+    glatt = {q: p, f: p, r: Math.max(GLATT_R / z, GLATT_MIN_R), L: Math.max(GLATT_L / z, GLATT_MIN_L), bewegt: false};
+  }
+  function glaetten(e, R) {                                // -> naechster Punkt des Strichs (relativ) oder null
+    const g = glatt, x = e.clientX - R.bl, y = e.clientY - R.bo, d = Math.hypot(x - g.q[0], y - g.q[1]);
+    if (d <= g.r) return null;
+    const k = 1 - g.r / d, sx = (x - g.q[0]) * k, sy = (y - g.q[1]) * k, a = 1 - Math.exp(-Math.hypot(sx, sy) / g.L);
+    g.q = [g.q[0] + sx, g.q[1] + sy];
+    g.f = [g.f[0] + a * (g.q[0] - g.f[0]), g.f[1] + a * (g.q[1] - g.f[1])];
+    g.bewegt = true;
+    return [g.f[0] / R.w, g.f[1] / R.h];
+  }
+  const glattEnde = R => [glatt.q[0] / R.w, glatt.q[1] / R.h];   // Stiftspitze bis auf r
   document.addEventListener('scroll', e => {               // auch auf tmp-Folien (scroll steigt nicht auf: capture)
     if (e.target === window.TafelFolien.scroller()) malen();
   }, true);
@@ -922,7 +953,7 @@
     rast = 'frei'; return [e[0], e[1]];
   }
   function begradigen(s) {
-    const p = s.pkte, a = p[0], e = p[p.length - 1], R = rahmen();
+    const R = rahmen(), p = s.pkte, a = p[0], e = s === strich && glatt && glatt.bewegt ? glattEnde(R) : p[p.length - 1];
     const lx = (e[0] - a[0]) * R.w, ly = (e[1] - a[1]) * R.h, l = Math.hypot(lx, ly);
     if (l < 30 * R.e) { pruefung = `zu kurz (${l.toFixed(0)} px)`; return; }   // Punkt oder kurzes Haekchen
     // Abstand quer zur Linie; Rueckweg: wie weit der Stift entlang der Linie hinter seinen weitesten Punkt zurueckging
@@ -1176,7 +1207,8 @@
       zeiger = pos(e); radieren(e); malen(); return;
     }
     pruefung = '';
-    const p0 = pos(e), u = einheiten();
+    const R0 = rahmen(), p0 = pos(e, R0), u = einheiten();
+    glattAnfang(e, R0);
     strich = werkzeug === 'marker' ? {farbe, marker: true, breite: DICKEN.marker[dicke.marker] / u, pkte: [p0]}
       : {farbe, breite: DICKEN.stift[dicke.stift] / u, pkte: [p0]};
     const g = linealLage();
@@ -1213,7 +1245,7 @@
       geradeAb = null; linieZiehen(strich, p, RASTER_PX_ZIEHEN); return;
     }
     const ab = strich.pkte.length - 1;
-    (liste.length ? liste : [e]).forEach(c => strich.pkte.push(pos(c, R)));
+    (liste.length ? liste : [e]).forEach(c => { const p = glaetten(c, R); if (p) strich.pkte.push(p); });
     weiter(strich, ab);
     ruhen(strich);
   });
@@ -1244,13 +1276,17 @@
       const still = ruhe ? performance.now() - ruhe.seit : 0;
       // iOS bricht einen ruhenden Pencil ab (siehe oben): so gut wie abgewartet
       if (e.type === 'pointercancel' && gerade !== strich && still >= RUHE_MIN_MS) begradigen(strich);
-      if (gerade !== strich) weiter(strich, strich.pkte.length - 1, true);   // Endstueck bis zum Endpunkt
+      if (gerade !== strich) {               // Endstueck bis zum Endpunkt (geglaettet: dazu die Spitze, siehe glaetten)
+        const ab = strich.pkte.length - 1;
+        if (glatt && glatt.bewegt) strich.pkte.push(glattEnde(rahmen()));
+        weiter(strich, ab, true);
+      }
       if (diagnose) diagnose.textContent = `${e.type} (${e.pointerType}) nach ${still.toFixed(0)} ms Ruhe, ` +
         `${strich.pkte.length} Punkte\n${pruefung || 'nicht geprueft (Ruhe zu kurz)'}` + (gerade === strich ? `\nEnde: ${rast}` : '');
     }
     if (strich && !strich.lasso) geaendert();
     const verschoben = strich && strich.verschieben;
-    strich = null; gerade = null; linie = null; ruhig();
+    strich = null; gerade = null; linie = null; glatt = null; ruhig();
     if (verschoben) leisteSetzen();          // nach dem Verschieben wieder da
     if (e.pointerType !== 'mouse' && zeiger) { zeiger = null; malen('stift'); } };
   flaeche.addEventListener('pointerup', absetzen);
