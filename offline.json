@@ -1,5 +1,5 @@
 {
- "version": "169c55c1c365c138",
+ "version": "ffece400d1c5bcc0",
  "dateien": [
   {
    "url": "",
@@ -51,8 +51,8 @@
   },
   {
    "url": "js/editor.js",
-   "hash": "9b4bdad10f329364",
-   "bytes": 18380,
+   "hash": "5eeba453539a4731",
+   "bytes": 19860,
    "art": "datei"
   },
   {
@@ -135,14 +135,14 @@
   },
   {
    "url": "js/speicher.js",
-   "hash": "8bf8cc2280e5751f",
-   "bytes": 15926,
+   "hash": "bcdb7a17f4826082",
+   "bytes": 16282,
    "art": "datei"
   },
   {
    "url": "js/start.js",
-   "hash": "4beab006bfa5d61f",
-   "bytes": 40069,
+   "hash": "d054dea752073195",
+   "bytes": 40254,
    "art": "datei"
   },
   {

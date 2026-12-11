@@ -297,15 +297,51 @@ async function sitzungLaden() {
   }
 }
 
+// Reiter eines geloeschten Dokuments wegnehmen (ohne zu speichern: es gibt nichts mehr, wohin). War er aktiv, wird
+// sein Nachbar der aktive (nur vermerkt; gezeigt wird er beim naechsten Zeigen)
+function wegnehmen(r) {
+  const i = reiter.indexOf(r);
+  if (i < 0) return;
+  reiter.splice(i, 1);
+  if (r.seiten) r.seiten.forEach(f => { Render.freigeben(f); T().entfernen(f); f.remove(); });
+  if (geladen && geladen.id === r.id) { Render.setzen(null); geladen.aufgabe.destroy(); geladen = null; }
+  if (r === aktiv) { aktiv = reiter[Math.min(i, reiter.length - 1)] || null; Seiten.setzen([]); }
+}
+
+// Ein Dokument wurde geloescht ('mynotes-dok-weg', speicher.js): seinen Reiter sofort schliessen, auch wenn der
+// Editor gerade nicht zu sehen ist, und die Sitzung schreiben ("Letztes Dokument" zeigt dann nicht ins Leere).
+// Der Reihe nach, ein Ordner loescht viele auf einmal
+let wegKette = Promise.resolve();
+document.addEventListener('mynotes-dok-weg', ev => {
+  const id = ev.detail && ev.detail.id;
+  wegKette = wegKette.then(async () => {
+    if (!sitzungGelesen) sitzungGelesen = sitzungLaden();
+    await sitzungGelesen;
+    const r = reiter.find(x => x.id === id);
+    if (!r) return;
+    const warAktiv = r === aktiv, sichtbarVorher = sichtbar();
+    wegnehmen(r);
+    if (sichtbarVorher && warAktiv) {
+      if (aktiv) { const n = aktiv; aktiv = null; wechseln(n); return; }
+      leisteZeichnen();
+      await sitzungMerken();
+      verlassen(r.dok.ordner);
+      return;
+    }
+    if (sichtbarVorher) leisteZeichnen();
+    await sitzungMerken();
+    document.dispatchEvent(new CustomEvent('mynotes-reiter'));
+  }).catch(err => console.warn('myNotes: Reiter nicht geschlossen', err));
+});
+
 // Titel und Seiten aus der Ablage auffrischen; Reiter geloeschter Dokumente schliessen
 async function abgleichen() {
   for (const r of reiter.slice()) {
     const dok = await S.dokumentHolen(r.id).catch(() => null);
     if (!dok) {
-      reiter = reiter.filter(x => x !== r);
-      if (r.seiten) r.seiten.forEach(f => { Render.freigeben(f); T().entfernen(f); f.remove(); });
-      if (geladen && geladen.id === r.id) { Render.setzen(null); geladen.aufgabe.destroy(); geladen = null; }
-      if (r === aktiv) { aktiv = null; Seiten.setzen([]); }
+      const warAktiv = r === aktiv;
+      wegnehmen(r);
+      if (warAktiv) aktiv = null;
       continue;
     }
     r.titel = dok.titel;

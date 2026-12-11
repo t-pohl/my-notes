@@ -32,7 +32,9 @@
 //   sitzung    Schluessel -> Wert ('editor': {offen: [{id, seite}], aktiv}; 'sicherung': sicherung.js;
 //               'eingang': eingang.js)
 // Nach jeder Aenderung an Ordnern, Dokumenten oder Notizen (nicht: Sitzung, Sicherungsvermerk, Favorit) das Ereignis
-// 'mynotes-ablage' am document: die NAS-Sicherung wartet auf Ruhe.
+// 'mynotes-ablage' am document: die NAS-Sicherung wartet auf Ruhe. Nach dem Loeschen eines Dokuments (von Hand, mit
+// seinem Ordner oder durch eine Lieferung, eingang.js) zusaetzlich 'mynotes-dok-weg' {detail: {id}}: der Editor
+// schliesst seinen Reiter.
 const NAME = 'mynotes', VERSION = 2;
 let verbindung = null;
 
@@ -152,6 +154,11 @@ export async function dokumentAendern(id, felder) {
 }
 // Dokument mit Notizen loeschen; das Original nur, wenn kein anderes Dokument es braucht
 export async function dokumentLoeschen(id) {
+  const r = await dokumentEntfernen(id);
+  document.dispatchEvent(new CustomEvent('mynotes-dok-weg', {detail: {id}}));
+  return r;
+}
+function dokumentEntfernen(id) {
   return melden(tx(['dokumente', 'originale', 'notizen'], 'readwrite', async t => {
     const s = t.objectStore('dokumente'), d = await erledigt(s.get(id));
     if (!d) return;

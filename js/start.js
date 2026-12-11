@@ -128,6 +128,8 @@ async function markenAktualisieren() {
   }
 }
 document.addEventListener('mynotes-sicherung', () => { markenAktualisieren().catch(() => {}); });
+// Reiter eines geloeschten Dokuments geschlossen (editor.js): "Letztes Dokument" auffrischen
+document.addEventListener('mynotes-reiter', () => { letztesAnzeigen().catch(() => {}); });
 // Lieferungen von stundenVorbereiten (eingang.js): melden, was kam, und neu zeichnen (nur auf der Startseite)
 document.addEventListener('mynotes-eingang', ev => {
   if (document.documentElement.classList.contains('im-editor')) return;
