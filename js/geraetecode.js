@@ -1,7 +1,8 @@
 // Einstellungen der Startseite: Geraete-Code fuer die Handschrift-Erkennung (TafelSchrift, tinte/schrift.js), die
 // NAS-Sicherung (sicherung.js) und die Lieferungen von stundenVorbereiten (eingang.js: Schalter "empfangen"). Derselbe Code wie im Export-Dialog und in den Tafelbildern (localStorage
 // 'tafelbild-handschrift' des Origins; die Home-Bildschirm-App hat ihren eigenen Speicher). Der Code selbst wird nie
-// angezeigt. Den Server fragt erst das Aufklappen, nicht jeder Besuch der Startseite.
+// angezeigt. Den Server fragt erst das Aufklappen, nicht jeder Besuch der Startseite. "Vorbereitung syncen" (nur auf dem
+// empfangenden Geraet) holt die Lieferungen sofort und zeigt darunter, was dabei herauskam.
 import * as Sicherung from './sicherung.js';
 import * as Eingang from './eingang.js';
 
@@ -48,21 +49,31 @@ export function start() {
 
   // Lieferungen von stundenVorbereiten: nur mit Code und einem NAS, das sie kennt
   const eingangWahl = $('.eingang-wahl'), eingangSchalter = $('.eingang-schalter'), eingangStand = $('.eingang-stand');
+  const eingangKnoepfe = $('.eingang-knoepfe'), eingangJetzt = $('.eingang-jetzt'), eingangErgebnis = $('.eingang-ergebnis');
   let eingangFehler = '';
+  const ergebnisZeigen = e => {                          // e: {text, fehler} von Eingang.jetzt() oder null
+    eingangErgebnis.hidden = !e;
+    eingangErgebnis.textContent = e ? e.text : '';
+    eingangErgebnis.toggleAttribute('data-fehler', Boolean(e && e.fehler));
+  };
   async function eingangZeigen(fragen = false) {
     const u = await Eingang.ueberblick({fragen});
-    if (!u.eingerichtet) { eingangWahl.hidden = eingangStand.hidden = true; return; }
+    if (!u.eingerichtet) { eingangWahl.hidden = eingangStand.hidden = eingangKnoepfe.hidden = true; return; }
     if (fragen) eingangWahl.dataset.unterstuetzt = u.unterstuetzt === false ? 'nein' : 'ja';
     eingangWahl.hidden = eingangWahl.dataset.unterstuetzt === 'nein';
     eingangSchalter.checked = u.empfaenger === 'this';
+    eingangKnoepfe.hidden = eingangWahl.hidden || u.empfaenger !== 'this';
+    const ergebnisDa = !eingangErgebnis.hidden;          // ein frisches Ergebnis nennt den Fehler schon selbst
     const text = eingangFehler || (eingangWahl.hidden ? '' : [
       {this: 'Dieses Gerät empfängt die Lieferungen.', other: 'Ein anderes Gerät empfängt die Lieferungen; einschalten holt sie hierher.',
         none: 'Kein Gerät empfängt die Lieferungen.'}[u.empfaenger] || '',
       u.empfaenger === 'this' && u.zuletzt && `Zuletzt angekommen: ${Sicherung.zeitText(u.zuletzt)}.`,
-      u.empfaenger === 'this' && u.fehler && `Zuletzt ging etwas schief: ${u.fehler}`].filter(Boolean).join(' '));
+      u.empfaenger === 'this' && u.fehler && !ergebnisDa && `Zuletzt ging etwas schief: ${u.fehler}`]
+      .filter(Boolean).join(' '));
     eingangStand.hidden = !text;
     eingangStand.textContent = text;
-    eingangStand.toggleAttribute('data-fehler', Boolean(eingangFehler || (u.empfaenger === 'this' && u.fehler)));
+    eingangStand.toggleAttribute('data-fehler',
+      Boolean(eingangFehler || (u.empfaenger === 'this' && u.fehler && !ergebnisDa)));
   }
   const eingangAuffrischen = () => { if (box.open) eingangZeigen().catch(() => {}); };
   document.addEventListener('mynotes-eingang', eingangAuffrischen);
@@ -71,7 +82,18 @@ export function start() {
     eingangSchalter.disabled = true;
     try { eingangFehler = await Eingang.empfangen(eingangSchalter.checked); }
     finally { eingangSchalter.disabled = false; }
+    ergebnisZeigen(null);
     await eingangZeigen();
+  });
+  eingangJetzt.addEventListener('click', async () => {
+    eingangJetzt.disabled = true; eingangJetzt.textContent = 'Synce …';
+    ergebnisZeigen(null);
+    let e;
+    try { e = await Eingang.jetzt(); }
+    catch (err) { e = {text: String((err && err.message) || err), fehler: true}; }
+    finally { eingangJetzt.disabled = false; eingangJetzt.textContent = 'Vorbereitung syncen'; }
+    ergebnisZeigen(e);
+    await eingangZeigen().catch(() => {});
   });
 
   box.addEventListener('toggle', () => {
@@ -79,6 +101,7 @@ export function start() {
     pruefen();
     sicherungZeigen().catch(() => {});
     eingangFehler = '';
+    ergebnisZeigen(null);
     eingangZeigen(true).catch(() => {});
   });
   speichern.addEventListener('click', async () => {

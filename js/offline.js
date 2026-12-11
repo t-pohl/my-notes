@@ -36,7 +36,7 @@ function zeigeStatus(text, knopf) {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'offline-aktualisieren';
-    b.textContent = 'Jetzt aktualisieren';
+    b.textContent = 'App-Dateien aktualisieren';
     b.addEventListener('click', () => {
       zeigeStatus('Offline-Speicher wird abgeglichen …');
       anWorker({typ: 'abgleichen', sofort: true});

@@ -7,7 +7,8 @@
 // Kennung in der Sitzung 'eingang', das NAS merkt sich die zuletzt eingeschaltete). Gefragt wird nur, solange dieses
 // Geraet glaubt, es sei der Empfaenger; antwortet das NAS "ein anderes", hoert es auf.
 // Wann: beim Start, wenn die App wieder sichtbar, das Netz wieder da ist, der Code eingerichtet oder die Startseite
-// gezeigt wird - nie im Editor (ein offenes Dokument soll nicht unter der Hand verschwinden).
+// gezeigt wird - nie im Editor (ein offenes Dokument soll nicht unter der Hand verschwinden). Von Hand: der Knopf
+// "Vorbereitung syncen" in den Einstellungen (jetzt(): fragt sofort und sagt, was dabei herauskam).
 // Je Ordner der Liste mit neuer Lieferungs-id (und vollstaendig auf dem NAS, "bereit"):
 //   1. Ordner suchen (Gross/klein egal) oder anlegen
 //   2. neue PDFs laden (SHA-256 geprueft) und importieren; dok.eingang = {sha256, name, herkunft, behalten}
@@ -26,6 +27,7 @@ const SITZUNG = 'eingang';    // {geraet, empfaenger: 'this'|'other'|'none'|null
 const FUELLEN = 'mynotes-import-fuellen';   // Haekchen "Bildschirm fuellen" neben dem Import (start.js)
 
 let uhr = null, laeuft = false, nochmal = false, gefragt = 0;
+let aktuell = null;           // der laufende Durchgang (Promise), damit jetzt() auf ihn warten kann
 let aufgeschoben = false;     // im Editor nicht abgeholt: beim Verlassen des Editors sofort nachholen
 const SELTEN = 60000;         // beim Blaettern durch die Ordner hoechstens einmal je Minute fragen
 
@@ -108,21 +110,62 @@ async function laufen() {
   const z = zugang();
   if (!z || navigator.onLine === false) return;
   if (imEditor()) { aufgeschoben = true; return; }
-  laeuft = true; nochmal = false;
-  try {
-    if (navigator.locks) await navigator.locks.request('mynotes-eingang', {ifAvailable: true}, l => l && abarbeiten(z));
-    else await abarbeiten(z);
-  } catch (err) {
-    console.warn('Eingang', err);
-  } finally {
-    laeuft = false;
-    if (nochmal && !uhr) planen();
-  }
+  await durchgang(z);
 }
 
+// Ein Durchgang unter der Sperre (nur ein Fenster holt ab). warten: auf die Sperre warten statt auszulassen.
+// -> Ergebnis von abarbeiten(), {fehler} bei einer Ausnahme, null wenn ausgelassen
+async function durchgang(z, {warten = false} = {}) {
+  laeuft = true; nochmal = false;
+  let ergebnis = null;
+  aktuell = (async () => {
+    if (navigator.locks) {
+      await navigator.locks.request('mynotes-eingang', warten ? {} : {ifAvailable: true},
+        async l => { if (l) ergebnis = await abarbeiten(z); });
+    } else ergebnis = await abarbeiten(z);
+  })();
+  try {
+    await aktuell;
+  } catch (err) {
+    console.warn('Eingang', err);
+    ergebnis = {fehler: String((err && err.message) || err)};
+  } finally {
+    laeuft = false; aktuell = null;
+    if (nochmal && !uhr) planen();
+  }
+  return ergebnis;
+}
+
+// Knopf "Vorbereitung syncen": sofort fragen und abholen, auch wenn gerade erst gefragt wurde.
+// -> {text, fehler}: was angekommen ist, worauf noch gewartet wird oder warum nichts ging
+export async function jetzt() {
+  const z = zugang();
+  if (!z) return {text: 'Erst den Geräte-Code einrichten.', fehler: true};
+  if (navigator.onLine === false) return {text: 'Gerade kein Internet.', fehler: true};
+  clearTimeout(uhr); uhr = null;
+  while (aktuell) await aktuell.catch(() => {});   // ein laufender Durchgang zuerst; danach frisch fragen
+  return beschreiben(await durchgang(z, {warten: true}));
+}
+
+function beschreiben(e) {
+  if (!e) return {text: 'Gerade holt ein anderes Fenster die Lieferungen ab.', fehler: true};
+  if (e.fehler) return {text: e.fehler, fehler: true};
+  if (e.empfaenger !== 'this') {
+    return {text: e.empfaenger === 'other' ? 'Nicht abgeholt: Ein anderes Gerät hat den Empfang übernommen.'
+      : 'Dieses Gerät empfängt keine Lieferungen; erst den Empfang einschalten.', fehler: true};
+  }
+  const teile = [];
+  if (e.texte.length) teile.push(`Angekommen: ${e.texte.join(' · ')}.`);
+  if (e.offen.length) teile.push(...e.offen, 'Neuer Versuch in einer Minute.');
+  if (e.aufgeschoben) teile.push('Ein Dokument ist offen; der Rest kommt nach dem Schließen des Editors.');
+  if (!teile.length) teile.push('Nichts Neues.');
+  return {text: teile.join(' '), fehler: e.offen.length > 0};
+}
+
+// -> {empfaenger, texte: [angekommen], offen: [worauf gewartet wird], aufgeschoben} oder {fehler}
 async function abarbeiten(z) {
   const s = await standLesen();
-  if (s.empfaenger !== 'this') return;
+  if (s.empfaenger !== 'this') return {empfaenger: s.empfaenger};
   gefragt = Date.now();
   aufgeschoben = false;
   const a = await anfrage(z, s.geraet, 'GET', '/inbox');
@@ -130,30 +173,35 @@ async function abarbeiten(z) {
     s.empfaenger = (a.daten && a.daten.receiver) || 'other';
     await standSchreiben(s);
     melden();
-    return;
+    return {empfaenger: s.empfaenger};
   }
   if (!a.ok || !a.daten || !Array.isArray(a.daten.ordner)) {
     s.fehler = fehlerText(a);
     await standSchreiben(s);
     planen(zeiten.fehler);
-    return;
+    return {fehler: s.fehler};
   }
-  const texte = [];
+  const texte = [], offen = [];
   let warten = false;
   for (const e of a.daten.ordner) {
     if (imEditor()) { aufgeschoben = true; break; }   // inzwischen ein Dokument geoeffnet: beim Verlassen weiter
     const schluessel = pfadSchluessel(e.pfad);
     if (s.angewandt[schluessel] === e.id) continue;
-    if (!e.bereit) { warten = true; continue; }   // Drive hat noch nicht alles aufs NAS gebracht
+    if (!e.bereit) {                               // Drive hat noch nicht alles aufs NAS gebracht
+      offen.push(`${e.pfad.join('/')}: noch nicht vollständig auf dem NAS (Drive lädt noch hoch).`);
+      warten = true;
+      continue;
+    }
     let text;
     try { text = await anwenden(z, s, e); }
     catch (err) {
       s.fehler = `${e.pfad.join('/')}: ${err.message || err}`;
       await standSchreiben(s);
+      offen.push(s.fehler);
       warten = true;
       continue;
     }
-    if (text === null) { warten = true; continue; }
+    if (text === null) { offen.push(s.fehler); warten = true; continue; }
     s.angewandt[schluessel] = e.id;
     Object.assign(s, {fehler: null, zuletzt: Date.now()});
     await standSchreiben(s);
@@ -162,6 +210,7 @@ async function abarbeiten(z) {
   }
   if (texte.length) melden(`Aus stundenVorbereiten: ${texte.join(' · ')}`);
   if (warten) planen(zeiten.fehler);
+  return {empfaenger: 'this', texte, offen, aufgeschoben};
 }
 
 // Ordner zum Pfad (Namen von aussen nach innen), fehlende werden angelegt. -> id

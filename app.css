@@ -229,6 +229,10 @@ html { -webkit-tap-highlight-color: transparent; }
 .eingang-wahl input { margin-top: .3rem; }
 .eingang-stand { color: #475569; }
 .eingang-stand[data-fehler] { color: #b91c1c; }
+.eingang-knoepfe { display: flex; gap: .6rem; margin: .4rem 0 .6rem; }
+.eingang-knoepfe[hidden] { display: none; }
+.eingang-ergebnis { color: #0f5132; }
+.eingang-ergebnis[data-fehler] { color: #b91c1c; }
 /* Stand der NAS-Sicherung auf der Dokument-Kachel (sicherung.js) */
 .sicherung-marke { display: block; margin-top: .15rem; font-size: .78rem; color: #0f5132; }
 .sicherung-marke[hidden] { display: none; }

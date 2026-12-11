@@ -76,6 +76,8 @@ if (/^#\/dok\//.test(location.hash)) document.documentElement.classList.add('im-
         <label class="eingang-wahl" hidden><input type="checkbox" class="eingang-schalter">
           Lieferungen von <code>stundenVorbereiten</code> auf diesem Gerät empfangen</label>
         <p class="eingang-stand" role="status" hidden></p>
+        <div class="eingang-knoepfe" hidden><button type="button" class="knopf eingang-jetzt">Vorbereitung syncen</button></div>
+        <p class="eingang-ergebnis" role="status" hidden></p>
         <textarea class="code-feld" rows="2" aria-label="Geräte-Code" placeholder="https://…#…" autocapitalize="off"
           autocomplete="off" spellcheck="false"></textarea>
         <p class="code-meldung" role="status" hidden></p>
