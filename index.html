@@ -39,6 +39,10 @@ if (/^#\/dok\//.test(location.hash)) document.documentElement.classList.add('im-
       <label class="knopf knopf-haupt importieren">PDF importieren<input type="file" accept="application/pdf,.pdf" multiple></label>
       <label class="fuellen-wahl" title="Neu importierte PDFs nutzen im Editor die ganze Fläche: Querformat wird dafür leicht gestreckt, Hochformat füllt die Breite und scrollt. Der Export behält das Originalformat. Je Dokument im Menü ⋯ umschaltbar."><input type="checkbox" class="import-fuellen" checked> Bildschirm füllen</label>
       <button type="button" class="knopf auswaehlen" title="Mehrere Ordner und Dokumente auswählen (auch: Kachel mit zwei Fingern halten)" hidden>Auswählen</button>
+      <div class="ansicht-wahl" role="group" aria-label="Ansicht" hidden>
+        <button type="button" class="ansicht-kacheln" aria-pressed="true" title="Als Kacheln zeigen" aria-label="Kacheln"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></g></svg></button>
+        <button type="button" class="ansicht-liste" aria-pressed="false" title="Als Liste zeigen" aria-label="Liste"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M9 6h11.5M9 12h11.5M9 18h11.5"/><path d="M4 6h.5M4 12h.5M4 18h.5" stroke-width="2.6"/></g></svg></button>
+      </div>
       <a class="knopf letztes-dokument" hidden>Letztes Dokument <span class="letztes-titel"></span></a>
     </div>
     <div class="mehrfach-leiste" role="toolbar" aria-label="Auswahl" hidden>

@@ -114,6 +114,59 @@ html { -webkit-tap-highlight-color: transparent; }
 .kachel-menue .loeschen { color: #b91c1c; }
 .kachel-menue .loeschen.sicher { background: #dc2626; color: #fff; }
 
+/* Umschalter Kacheln | Liste (start.js) rechts in der Knopfzeile, vor "Letztes Dokument" */
+.ansicht-wahl { display: inline-flex; margin-left: auto; padding: 2px; border: 1px solid #cbd5e1; border-radius: 999px;
+  background: #fff; }
+.ansicht-wahl[hidden] { display: none; }
+.ansicht-wahl:not([hidden]) + .letztes-dokument { margin-left: 0; }
+.ansicht-wahl button { display: flex; align-items: center; justify-content: center; width: 2.75rem; height: 2.3rem;
+  border: 0; border-radius: 999px; background: transparent; color: #64748b; cursor: pointer; }
+@media (hover: hover) { .ansicht-wahl button:hover:not([aria-pressed=true]) { background: #eef2f5; color: #1e3348; } }
+.ansicht-wahl button[aria-pressed=true] { background: #135e66; color: #fff; }
+.ansicht-wahl button:focus-visible { outline: 3px solid #4fe0dc; outline-offset: 1px; }
+
+/* Listenansicht (.kacheln.liste): dasselbe Markup als Zeilen in einem weissen Kasten. Links das Ordnersymbol (gefaerbt
+   wie in der Seitenleiste) bzw. eine kleine Vorschau, daneben Titel und Angaben, rechts ⋯ (Zeilen mindestens 44 px).
+   Kein overflow am Kasten: das Menue ⋯ ragt ueber die Zeilen darunter. */
+.liste-symbol { display: none; }
+.kacheln.liste { display: flex; flex-direction: column; gap: 0; background: #fff; border: 1px solid #dbe2ea;
+  border-radius: 14px; }
+.kacheln.liste .kachel-huelle + .kachel-huelle { border-top: 1px solid #e2e8f0; }
+.kacheln.liste .kachel-huelle > a { display: grid; grid-template-columns: 2.8rem minmax(0, 1fr); align-items: center;
+  column-gap: .9rem; row-gap: 0; min-height: 4.4rem; padding: .55rem 3.4rem .55rem .9rem; border-radius: 0;
+  background: transparent; color: #1e293b; box-shadow: none; transform: none; }
+.kacheln.liste .kachel-huelle:first-child > a { border-radius: 13px 13px 0 0; }
+.kacheln.liste .kachel-huelle:last-child > a { border-radius: 0 0 13px 13px; }
+.kacheln.liste .kachel-huelle:only-child > a { border-radius: 13px; }
+@media (hover: hover) { .kacheln.liste .kachel-huelle > a:hover { transform: none; box-shadow: none; background: #f1f5f9; } }
+.kacheln.liste .kachel-huelle > a:focus-visible { outline-offset: -3px; }
+/* Ordner: Symbol ueber zwei Zeilen, rechts davon Name und "2 Ordner · 3 Dokumente" */
+.kacheln.liste .liste-symbol { display: flex; justify-content: center; grid-row: 1 / span 2; color: #135e66; }
+.kacheln.liste .liste-symbol svg { width: 2rem; height: 2rem; }
+.kacheln.liste .stufen-kachel-titel { font-size: 1.05rem; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; align-self: end; }
+.kacheln.liste .stufen-kachel-sub { color: #64748b; font-size: .85rem; align-self: start; }
+.kacheln.liste .stufen-kachel.gefaerbt .liste-symbol path { fill: var(--farbe); stroke: var(--farbe-rand); }
+.kacheln.liste .stufen-kachel.gefaerbt .stufen-kachel-sub { opacity: 1; }
+/* Dokument: Vorschau klein im Seitenformat (Ordnerfarbe als Linie darunter), Text daneben */
+.kacheln.liste .dok-vorschau { width: 2.8rem; height: 3.4rem; border: 1px solid #dbe2ea; border-radius: 4px; }
+.kacheln.liste .dok-vorschau-kariert { background-image:
+    repeating-linear-gradient(to right, #c5d6e3 0 1px, transparent 1px 4px),
+    repeating-linear-gradient(to bottom, #c5d6e3 0 1px, transparent 1px 4px); }
+.kacheln.liste .dok-kachel.gefaerbt .dok-vorschau { border-bottom: 3px solid var(--farbe); }
+.kacheln.liste .dok-text, .kacheln.liste .dok-kachel.gefaerbt .dok-text { padding: 0; gap: 0; background: transparent; }
+.kacheln.liste .dok-kachel .feld-kachel-titel { font-size: 1.05rem; font-weight: 700; }
+.kacheln.liste .dok-kachel .feld-kachel-text { font-size: .85rem; }
+.kacheln.liste .kachel-menue-knopf { top: 50%; transform: translateY(-50%); background: transparent; box-shadow: none; }
+@media (hover: hover) { .kacheln.liste .kachel-menue-knopf:hover { background: #e2e8f0; } }
+.kacheln.liste .kachel-menue { top: calc(50% + 1.4rem); }
+/* Auswahl in der Liste: Kreis mittig rechts; gewaehlte Zeile getoent mit Rahmen innen, beides an der Zeile selbst
+   (die Zeile ist durch den Filter eine eigene Ebene und deckte einen Rahmen der Huelle zu) */
+.mehrfach-an .kacheln.liste .kachel-huelle::after { top: 50%; right: .75rem; transform: translateY(-50%);
+  border-color: #94a3b8; background-color: #fff; box-shadow: none; }
+.mehrfach-an .kacheln.liste .kachel-huelle.gewaehlt::after { border-color: #135e66; background-color: #135e66; }
+.mehrfach-an .kacheln.liste .kachel-huelle.gewaehlt { outline: none; }
+.mehrfach-an .kacheln.liste .kachel-huelle.gewaehlt > a { background: #e6f0f1; box-shadow: inset 0 0 0 3px #135e66; }
+
 /* Auswahl mehrerer Kacheln (start.js, .mehrfach-an an .ansicht-start): statt der Knoepfe oben die Leiste, beim Scrollen
    unter der .leiste stehend; an jeder Kachel ein Kreis oben rechts statt ⋯, gewaehlt gefuellt mit Haken und Rahmen.
    Die Kacheln selbst verlieren 80 % ihrer Saettigung, gewaehlte bekommen sie zurueck (heben sich mit dem Haken ab); Kreis und Rahmen haengen darum an

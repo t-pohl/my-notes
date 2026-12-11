@@ -9,6 +9,8 @@
 // die Kacheln des Ordners, seiner Unterordner (ohne eigene Farbe) und ihrer Dokumente und die Eintraege der Seitenleiste.
 // Auswahl (wie Goodnotes): eine Kachel mit zwei Fingern halten oder "Auswählen" - dann waehlt ein Tipp Kacheln an und ab,
 // die Leiste oben verschiebt oder loescht alle gewaehlten auf einmal; "Fertig", Escape oder ein anderer Ordner beendet.
+// Ansicht Kacheln oder Liste (Knoepfe neben "Letztes Dokument", gemerkt in localStorage): dasselbe Markup, die Klasse
+// .liste an .kacheln macht in app.css Zeilen daraus (Ordnersymbol bzw. kleine Vorschau, Titel, Angaben, ⋯).
 // Welche Ansicht gilt, entscheidet app.js (Routen); hier zeigen(ordner).
 import * as S from './speicher.js';
 import {importieren, SchonDa} from './import.js';
@@ -91,7 +93,7 @@ async function zeichnen() {
     const sub = [nO && zahl(nO, 'Ordner', 'Ordner'), zahl(nD, 'Dokument', 'Dokumente')].filter(Boolean).join(' · ');
     const f = faerbung(farbeVon(alle, o.id));
     html.push(huelle('ordner', o.id, o.name, {klasse: 'favorit-umschalten', text: 'Favorit', an: !!o.favorit}, `<a class="stufen-kachel ordner-kachel${f.klasse}"${f.stil} href="${ordnerHref(o.id)}">
-        <span class="stufen-kachel-titel">${e(o.name)}</span><span class="stufen-kachel-sub">${sub}</span></a>`));
+        <span class="liste-symbol">${ORDNER_BILD}</span><span class="stufen-kachel-titel">${e(o.name)}</span><span class="stufen-kachel-sub">${sub}</span></a>`));
   }
   const fDok = faerbung(farbeVon(alle, ordner));       // alle Dokumente hier liegen im selben Ordner
   for (const d of dokHier) {
@@ -106,7 +108,7 @@ async function zeichnen() {
   }
   kacheln.innerHTML = html.join('\n');
   leer.hidden = html.length > 0;
-  auswahlKnopf.hidden = !html.length;
+  auswahlKnopf.hidden = ansichtWahl.hidden = !html.length;
   auswahlZeigen();
 }
 
@@ -481,6 +483,23 @@ klappe.addEventListener('click', () => {
   try { localStorage.setItem(KLAPPE_SCHLUESSEL, zu ? 'zu' : 'auf'); } catch { /* egal */ }
 });
 
+// Ansicht Kacheln oder Liste; die Wahl bleibt (auch nach dem Neuladen) und gilt fuer alle Ordner
+const ANSICHT_SCHLUESSEL = 'mynotes-ansicht', ansichtWahl = $('.ansicht-wahl');
+function ansichtSetzen(liste) {
+  kacheln.classList.toggle('liste', liste);
+  ansichtWahl.querySelector('.ansicht-kacheln').setAttribute('aria-pressed', String(!liste));
+  ansichtWahl.querySelector('.ansicht-liste').setAttribute('aria-pressed', String(liste));
+}
+try { ansichtSetzen(localStorage.getItem(ANSICHT_SCHLUESSEL) === 'liste'); } catch { /* ohne Speicher: Kacheln */ }
+ansichtWahl.addEventListener('click', ev => {
+  const b = ev.target.closest('button');
+  if (!b) return;
+  const liste = b.classList.contains('ansicht-liste');
+  menueZu();
+  ansichtSetzen(liste);
+  try { localStorage.setItem(ANSICHT_SCHLUESSEL, liste ? 'liste' : 'kacheln'); } catch { /* egal */ }
+});
+
 /* ------------------------------------------------------------ Auswahl mehrerer Kacheln */
 
 // Auswahlmodus wie in Goodnotes: eine Kachel mit zwei Fingern halten (oder "Auswählen") startet ihn. Dann waehlt ein
@@ -524,7 +543,7 @@ function auswahlZeigen() {
   }
   for (const k of auswahl.keys()) if (!da.has(k)) auswahl.delete(k);
   const n = auswahl.size;
-  auswahlZahl.textContent = n ? `${n} ausgewählt` : 'Kacheln antippen';
+  auswahlZahl.textContent = n ? `${n} ausgewählt` : kacheln.classList.contains('liste') ? 'Einträge antippen' : 'Kacheln antippen';
   alleKnopf.textContent = n && n === da.size ? 'Keine auswählen' : 'Alle auswählen';
   alleKnopf.disabled = !da.size;
   auswahlVerschieben.disabled = auswahlLoeschen.disabled = !n;
