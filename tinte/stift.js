@@ -434,6 +434,42 @@
     if (s.bilder) bilderMalen();
     malen('stift');
   }
+  /* Fertiger Strich: sein Rechteck auf der Stiftflaeche einmal ganz neu malen (dieselben Pixel). Safari auf dem iPad
+     zeigte nach dem stueckweisen Zeichnen (weiter) manchmal Teile eines Strichs nicht an: rechteckig weggeschnittene
+     Ecken am t und g, im PDF und nach jedem ganzen Neumalen richtig. Die Pixel der Flaeche stimmen (stueckweise und
+     ganz gemalt geben in Chromium und WebKit dieselben Pixel); Safari bringt nur einzelne veraenderte Stellen nicht auf
+     den Bildschirm. Neu gemalt meldet das ganze Rechteck sich als geaendert. Kostet nur die Striche in diesem Rechteck. */
+  function stiftNeu(x0, y0, x1, y1, R) {     // Stiftflaeche nur in diesem Rechteck (px der Flaeche) neu malen
+    if (an && lasso) { malen('stift'); return; }
+    const m = ctx.getTransform(), fr = m.a;  // Rechteck in Pixeln der Flaeche: keine Naehte am Rand
+    const X0 = Math.max(0, Math.floor(x0 * fr)), Y0 = Math.max(0, Math.floor(y0 * fr));
+    const X1 = Math.min(flaeche.width, Math.ceil(x1 * fr)), Y1 = Math.min(flaeche.height, Math.ceil(y1 * fr));
+    if (X1 <= X0 || Y1 <= Y0) return;
+    const x = X0 / fr, y = Y0 / fr, w = (X1 - X0) / fr, h = (Y1 - Y0) / fr;   // dasselbe in px der Flaeche
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.beginPath(); ctx.rect(X0, Y0, X1 - X0, Y1 - Y0); ctx.clip(); ctx.clearRect(X0, Y0, X1 - X0, Y1 - Y0);
+    ctx.setTransform(m); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    striche().forEach(s => {                 // jeder Strich, dessen Rechteck (Punkte samt Dicke) hineinreicht; auch
+      if (s.marker || s.bild || !s.pkte.length) return;   // eine gerade Linie, deren Enden beide draussen liegen
+      const [a0, b0, a1, b1] = strichBox(s, R);
+      if (a0 < x + w && a1 > x && b0 < y + h && b1 > y) zeichne(s, R);
+    });
+    ctx.restore();
+  }
+  function strichBox(s, R) {                 // [x0, y0, x1, y1] px der Flaeche um alle Punkte, samt Dicke und Rand
+    const rand = s.breite * R.w / 2 + 4;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const [px, py] of s.pkte) {
+      const X = R.x0 + px * R.w, Y = R.y0 + py * R.h;
+      if (X < x0) x0 = X; if (X > x1) x1 = X; if (Y < y0) y0 = Y; if (Y > y1) y1 = Y;
+    }
+    return [x0 - rand, y0 - rand, x1 + rand, y1 + rand];
+  }
+  function strichNeu(s) {                    // nach dem Absetzen: Rechteck des Strichs s neu (siehe stiftNeu)
+    if (!s.pkte.length || (s.farbe === '#ffffff' && !s.marker)) return;   // weiss: schon ganz neu gemalt (weiter)
+    const R = rahmen();
+    (s.marker ? markerNeu : stiftNeu)(...strichBox(s, R), R);
+  }
   function markerNeu(x0, y0, x1, y1, R) {    // Markerflaechen nur in diesem Rechteck (px der Flaeche) neu malen und mischen
     const X0 = Math.max(0, Math.floor(x0 * mr)), Y0 = Math.max(0, Math.floor(y0 * mr));   // aufs Pixelraster: keine Naehte
     const X1 = Math.min(markerFlaeche.width, Math.ceil(x1 * mr)), Y1 = Math.min(markerFlaeche.height, Math.ceil(y1 * mr));
@@ -1280,6 +1316,7 @@
         const ab = strich.pkte.length - 1;
         if (glatt && glatt.bewegt) strich.pkte.push(glattEnde(rahmen()));
         weiter(strich, ab, true);
+        strichNeu(strich);                   // Safari zeigt sonst manchmal Stuecke nicht an (siehe stiftNeu)
       }
       if (diagnose) diagnose.textContent = `${e.type} (${e.pointerType}) nach ${still.toFixed(0)} ms Ruhe, ` +
         `${strich.pkte.length} Punkte\n${pruefung || 'nicht geprueft (Ruhe zu kurz)'}` + (gerade === strich ? `\nEnde: ${rast}` : '');
