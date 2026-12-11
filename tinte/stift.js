@@ -217,13 +217,31 @@
     if (p.length === 1) {                    // Punkt
       ctx.beginPath(); ctx.arc(X(p[0][0]), Y(p[0][1]), ctx.lineWidth / 2, 0, Math.PI * 2); ctx.fill(); return;
     }
-    ctx.beginPath(); ctx.moveTo(X(p[0][0]), Y(p[0][1]));
-    for (let i = 1; i < p.length - 1; i++) {
-      const mx = X((p[i][0] + p[i + 1][0]) / 2), my = Y((p[i][1] + p[i + 1][1]) / 2);
-      ctx.quadraticCurveTo(X(p[i][0]), Y(p[i][1]), mx, my);
-    }
-    const l = p[p.length - 1]; ctx.lineTo(X(l[0]), Y(l[1]));
+    const P = i => [X(p[i][0]), Y(p[i][1])], M = i => [X((p[i][0] + p[i + 1][0]) / 2), Y((p[i][1] + p[i + 1][1]) / 2)];
+    ctx.beginPath(); ctx.moveTo(...P(0));
+    for (let i = 1; i < p.length - 1; i++) stueck(ctx, p, i, P, M);
+    ctx.lineTo(...P(p.length - 1));
     ctx.stroke();
+  }
+  /* Ein Stueck der Kurve: von der Mitte davor ueber Punkt i (Kontrollpunkt) zur Mitte danach (P, M: px der Flaeche).
+     Kehrt der Weg bei i um (Knick ueber 120 Grad), wird daraus kein Kurvenstueck, sondern gerade bis zum Punkt und dort
+     ein neuer Teilpfad; die runden Enden beider Teile runden die Wende. Bisher schiefgegangen: Safari auf dem iPad
+     (CoreGraphics) malte ein Kurvenstueck, dessen drei Punkte auf einer Geraden liegen und dessen Kontrollpunkt jenseits
+     beider Enden liegt (Spitze), mit fehlender halber Strichbreite: rechteckig ausgeschnittene Stuecke am t und g, auch
+     nach dem Neuladen, beim Zoomen wandernd; im PDF, in Chromium und WebKit unter Linux richtig. Das Glaetten erzeugt
+     genau solche Wenden (f laeuft immer geradewegs auf q zu), echte Pencil-Punkte seltener. */
+  function wende(p, i, P) {                  // knickt der Weg bei Punkt i um mehr als 120 Grad? (gleiche Punkte zaehlen nicht)
+    const [x, y] = P(i);
+    let j = i - 1, k = i + 1, a, b;
+    while (j >= 0 && (a = P(j))[0] === x && a[1] === y) j--;
+    while (k < p.length && (b = P(k))[0] === x && b[1] === y) k++;
+    if (j < 0 || k >= p.length) return false;
+    const ax = x - a[0], ay = y - a[1], bx = b[0] - x, by = b[1] - y;
+    return ax * bx + ay * by < -.5 * Math.hypot(ax, ay) * Math.hypot(bx, by);
+  }
+  function stueck(c, p, i, P, M) {
+    if (wende(p, i, P)) { c.lineTo(...P(i)); c.moveTo(...P(i)); c.lineTo(...M(i)); }
+    else c.quadraticCurveTo(...P(i), ...M(i));
   }
   // Fluessig auf dem iPad: Ein Strich wird Stueck fuer Stueck gezeichnet, nie die ganze Ebene mit allen Strichen neu.
   // Aufsetzen (nur ein Punkt): der Punkt. Jede Bewegung: die neuen Kurvenstuecke (ab = erstes neues, wie in zeichne).
@@ -245,7 +263,7 @@
       ab = Math.max(ab, 1);
       if (n - 2 < ab && !ende) { c.restore(); return; }
       c.beginPath(); c.moveTo(...(ab === 1 ? punkt(0) : mitte(ab - 1)));
-      for (let i = ab; i <= n - 2; i++) c.quadraticCurveTo(...punkt(i), ...mitte(i));
+      for (let i = ab; i <= n - 2; i++) stueck(c, p, i, punkt, mitte);
       if (ende) c.lineTo(...punkt(n - 1));
       c.stroke();
     }
@@ -433,42 +451,6 @@
     }
     if (s.bilder) bilderMalen();
     malen('stift');
-  }
-  /* Fertiger Strich: sein Rechteck auf der Stiftflaeche einmal ganz neu malen (dieselben Pixel). Safari auf dem iPad
-     zeigte nach dem stueckweisen Zeichnen (weiter) manchmal Teile eines Strichs nicht an: rechteckig weggeschnittene
-     Ecken am t und g, im PDF und nach jedem ganzen Neumalen richtig. Die Pixel der Flaeche stimmen (stueckweise und
-     ganz gemalt geben in Chromium und WebKit dieselben Pixel); Safari bringt nur einzelne veraenderte Stellen nicht auf
-     den Bildschirm. Neu gemalt meldet das ganze Rechteck sich als geaendert. Kostet nur die Striche in diesem Rechteck. */
-  function stiftNeu(x0, y0, x1, y1, R) {     // Stiftflaeche nur in diesem Rechteck (px der Flaeche) neu malen
-    if (an && lasso) { malen('stift'); return; }
-    const m = ctx.getTransform(), fr = m.a;  // Rechteck in Pixeln der Flaeche: keine Naehte am Rand
-    const X0 = Math.max(0, Math.floor(x0 * fr)), Y0 = Math.max(0, Math.floor(y0 * fr));
-    const X1 = Math.min(flaeche.width, Math.ceil(x1 * fr)), Y1 = Math.min(flaeche.height, Math.ceil(y1 * fr));
-    if (X1 <= X0 || Y1 <= Y0) return;
-    const x = X0 / fr, y = Y0 / fr, w = (X1 - X0) / fr, h = (Y1 - Y0) / fr;   // dasselbe in px der Flaeche
-    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.beginPath(); ctx.rect(X0, Y0, X1 - X0, Y1 - Y0); ctx.clip(); ctx.clearRect(X0, Y0, X1 - X0, Y1 - Y0);
-    ctx.setTransform(m); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    striche().forEach(s => {                 // jeder Strich, dessen Rechteck (Punkte samt Dicke) hineinreicht; auch
-      if (s.marker || s.bild || !s.pkte.length) return;   // eine gerade Linie, deren Enden beide draussen liegen
-      const [a0, b0, a1, b1] = strichBox(s, R);
-      if (a0 < x + w && a1 > x && b0 < y + h && b1 > y) zeichne(s, R);
-    });
-    ctx.restore();
-  }
-  function strichBox(s, R) {                 // [x0, y0, x1, y1] px der Flaeche um alle Punkte, samt Dicke und Rand
-    const rand = s.breite * R.w / 2 + 4;
-    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-    for (const [px, py] of s.pkte) {
-      const X = R.x0 + px * R.w, Y = R.y0 + py * R.h;
-      if (X < x0) x0 = X; if (X > x1) x1 = X; if (Y < y0) y0 = Y; if (Y > y1) y1 = Y;
-    }
-    return [x0 - rand, y0 - rand, x1 + rand, y1 + rand];
-  }
-  function strichNeu(s) {                    // nach dem Absetzen: Rechteck des Strichs s neu (siehe stiftNeu)
-    if (!s.pkte.length || (s.farbe === '#ffffff' && !s.marker)) return;   // weiss: schon ganz neu gemalt (weiter)
-    const R = rahmen();
-    (s.marker ? markerNeu : stiftNeu)(...strichBox(s, R), R);
   }
   function markerNeu(x0, y0, x1, y1, R) {    // Markerflaechen nur in diesem Rechteck (px der Flaeche) neu malen und mischen
     const X0 = Math.max(0, Math.floor(x0 * mr)), Y0 = Math.max(0, Math.floor(y0 * mr));   // aufs Pixelraster: keine Naehte
@@ -897,17 +879,20 @@
         ihr. Zittern und Haken unter r verschwinden ganz.
      2. Glaettung ueber den Weg: f rueckt um den Anteil 1 - exp(-s / L) auf q zu (s: wie weit q gerade gerueckt ist),
         also ein gleitender Mittelwert ueber etwa L px Weg, nicht ueber eine Zeit.
-     Gespeichert wird f; beim Absetzen kommt q als letzter Punkt dazu (das Ende ist bis auf r da, wo der Stift abhob).
+     Gespeichert wird f (erst ab GLATT_SCHRITT Abstand zum letzten gespeicherten Punkt: Bruchteile eines Pixels sind
+     nur Rauschen und machen winzige Wenden, siehe stueck); beim Absetzen kommt q als letzter Punkt dazu (das Ende ist bis auf r da, wo der Stift abhob).
      r und L gelten in px auf dem Bildschirm (hineingezoomt kleiner in Client-px), aber nie unter dem Raster des
      Pencils (GLATT_MIN_*). Mehr kostet es nicht: ein paar Rechenschritte je Punkt, gezeichnet wird wie bisher.
      Ausprobiert an echten Strichen (Test/Hallo/Welt, 2,8 x gezoomt und 1 x): kleineres L laesst die Treppe stehen,
      groesseres rundet bei kleiner Schrift Ecken (W, e) sichtbar ab und laesst den Strich der Spitze nachlaufen; ohne
      q am Ende fehlen Haekchen am Strichende (a, l). */
-  const GLATT_R = 1, GLATT_L = 4, GLATT_MIN_R = .6, GLATT_MIN_L = 2.25;   // 11.12.: zuerst .75/2,5/.5/1,5, war zu schwach
-  let glatt = null;                                        // {q, f: [x, y] px des Rahmens, r, L, bewegt}
+  const GLATT_R = 1, GLATT_L = 4, GLATT_MIN_R = .6, GLATT_MIN_L = 2.25;
+  const GLATT_SCHRITT = .3;                                // gespeichert wird erst ab .3 px Bildschirm Abstand   // 11.12.: zuerst .75/2,5/.5/1,5, war zu schwach
+  let glatt = null;                                        // {q, f, zuletzt: [x, y] px des Rahmens, r, L, schritt, bewegt}
   function glattAnfang(e, R) {
     const z = zoom(), p = [e.clientX - R.bl, e.clientY - R.bo];
-    glatt = {q: p, f: p, r: Math.max(GLATT_R / z, GLATT_MIN_R), L: Math.max(GLATT_L / z, GLATT_MIN_L), bewegt: false};
+    glatt = {q: p, f: p, r: Math.max(GLATT_R / z, GLATT_MIN_R), L: Math.max(GLATT_L / z, GLATT_MIN_L), bewegt: false,
+      schritt: GLATT_SCHRITT / z, zuletzt: p};
   }
   function glaetten(e, R) {                                // -> naechster Punkt des Strichs (relativ) oder null
     const g = glatt, x = e.clientX - R.bl, y = e.clientY - R.bo, d = Math.hypot(x - g.q[0], y - g.q[1]);
@@ -915,7 +900,8 @@
     const k = 1 - g.r / d, sx = (x - g.q[0]) * k, sy = (y - g.q[1]) * k, a = 1 - Math.exp(-Math.hypot(sx, sy) / g.L);
     g.q = [g.q[0] + sx, g.q[1] + sy];
     g.f = [g.f[0] + a * (g.q[0] - g.f[0]), g.f[1] + a * (g.q[1] - g.f[1])];
-    g.bewegt = true;
+    if (Math.hypot(g.f[0] - g.zuletzt[0], g.f[1] - g.zuletzt[1]) < g.schritt) return null;   // winziger Schritt: nichts Neues
+    g.bewegt = true; g.zuletzt = g.f;
     return [g.f[0] / R.w, g.f[1] / R.h];
   }
   const glattEnde = R => [glatt.q[0] / R.w, glatt.q[1] / R.h];   // Stiftspitze bis auf r
@@ -1316,7 +1302,6 @@
         const ab = strich.pkte.length - 1;
         if (glatt && glatt.bewegt) strich.pkte.push(glattEnde(rahmen()));
         weiter(strich, ab, true);
-        strichNeu(strich);                   // Safari zeigt sonst manchmal Stuecke nicht an (siehe stiftNeu)
       }
       if (diagnose) diagnose.textContent = `${e.type} (${e.pointerType}) nach ${still.toFixed(0)} ms Ruhe, ` +
         `${strich.pkte.length} Punkte\n${pruefung || 'nicht geprueft (Ruhe zu kurz)'}` + (gerade === strich ? `\nEnde: ${rast}` : '');
