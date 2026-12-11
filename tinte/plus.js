@@ -1,4 +1,5 @@
-/* --- Plus-Knopf (TafelPlus): Ein Tipp oeffnet ein kleines Menue unter dem Knopf mit "Querformat" und "Hochformat";
+/* --- Plus-Knopf (TafelPlus): Ein Tipp oeffnet ein kleines Menue unter dem Knopf mit "Hochformat" und "Querformat"
+       (darunter haengt bild.js "Bild als neue Seite" an);
        die Wahl fuegt nach der aktuellen Seite eine karierte Seite in diesem Format ein (TafelFolien.einfuegen({format})).
        Tafelbild: tmp-Folie (quer: Seiten so hoch wie der Folienbereich, hoch: A4 hoch ueber die Breite);
        myNotes: Plus-Seite A4 quer oder hoch. Schliesst bei einem Tipp daneben, mit Esc und nach der Wahl.
@@ -10,7 +11,7 @@
   const SEITE = (w, h) => `<svg viewBox="0 0 28 28" width="28" height="28" aria-hidden="true"><rect x="${14 - w / 2}" ` +
     `y="${14 - h / 2}" width="${w}" height="${h}" rx="1.5" fill="#fff" stroke="currentColor" stroke-width="1.8"/>` +
     `<path d="M${14 - w / 2} 14h${w}M14 ${14 - h / 2}v${h}" stroke="#9fb6c4" stroke-width="1"/></svg>`;
-  const FORMATE = [['quer', 'Querformat', SEITE(24, 17)], ['hoch', 'Hochformat', SEITE(17, 24)]];
+  const FORMATE = [['hoch', 'Hochformat', SEITE(17, 24)], ['quer', 'Querformat', SEITE(24, 17)]];
   const menue = document.createElement('div');
   menue.className = 'plus-menue'; menue.hidden = true;
   menue.setAttribute('role', 'menu'); menue.setAttribute('aria-label', plus.getAttribute('aria-label') || 'Neue Seite');
