@@ -8,7 +8,7 @@
 // Geraet glaubt, es sei der Empfaenger; antwortet das NAS "ein anderes", hoert es auf.
 // Wann: beim Start, wenn die App wieder sichtbar, das Netz wieder da ist, der Code eingerichtet oder die Startseite
 // gezeigt wird - nie im Editor (ein offenes Dokument soll nicht unter der Hand verschwinden). Von Hand: der Knopf
-// "Vorbereitung syncen" in den Einstellungen (jetzt(): fragt sofort und sagt, was dabei herauskam).
+// "Vorbereitung syncen" ueber den Kacheln, start.js (jetzt(): fragt sofort und sagt, was dabei herauskam).
 // Je Ordner der Liste mit neuer Lieferungs-id (und vollstaendig auf dem NAS, "bereit"):
 //   1. Ordner suchen (Gross/klein egal) oder anlegen
 //   2. neue PDFs laden (SHA-256 geprueft) und importieren; dok.eingang = {sha256, name, herkunft, behalten}

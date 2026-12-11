@@ -1,16 +1,16 @@
 {
- "version": "9874bcca382d8a86",
+ "version": "ec6d7dd67fd0b14b",
  "dateien": [
   {
    "url": "",
-   "hash": "8753da144a218fe3",
-   "bytes": 10423,
+   "hash": "2a9f317c7ce46582",
+   "bytes": 11728,
    "art": "seite"
   },
   {
    "url": "app.css",
-   "hash": "f57bbc2cc65db905",
-   "bytes": 31164,
+   "hash": "cd339ae9ad9a573f",
+   "bytes": 32766,
    "art": "datei"
   },
   {
@@ -39,8 +39,8 @@
   },
   {
    "url": "js/app.js",
-   "hash": "71256e2fc270b2c0",
-   "bytes": 2499,
+   "hash": "187edafc576405a5",
+   "bytes": 2756,
    "art": "datei"
   },
   {
@@ -57,8 +57,8 @@
   },
   {
    "url": "js/eingang.js",
-   "hash": "6f13515175452e52",
-   "bytes": 14118,
+   "hash": "c1c4830d0999673c",
+   "bytes": 14125,
    "art": "datei"
   },
   {
@@ -75,8 +75,8 @@
   },
   {
    "url": "js/geraetecode.js",
-   "hash": "ab55412b3c3485b2",
-   "bytes": 6648,
+   "hash": "3426ef0ed490f2eb",
+   "bytes": 5478,
    "art": "datei"
   },
   {
@@ -141,8 +141,8 @@
   },
   {
    "url": "js/start.js",
-   "hash": "d054dea752073195",
-   "bytes": 40254,
+   "hash": "c34598841d667a96",
+   "bytes": 43185,
    "art": "datei"
   },
   {

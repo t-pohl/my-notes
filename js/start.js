@@ -2,9 +2,13 @@
 // Krumenpfad, "+ Ordner", "+ Notiz" (leere karierte Notiz, A4 hoch), "PDF importieren" (auch per Ziehen), je Kachel ein Menue: Umbenennen, Verschieben, Loeschen.
 // "Bildschirm fuellen" (dok.fuellen, seiten.js): Haekchen neben dem Import fuer neue PDFs (voreingestellt an, gemerkt in
 // localStorage), je PDF-Dokument im Menue der Kachel umschaltbar.
-// Favoriten (ordner.favorit): je Ordner im Menue der Kachel an/aus; links eine Seitenleiste mit allen Favoriten
-// (alphabetisch, ein Tipp oeffnet den Ordner), nur wenn es welche gibt. Im Editor nicht (die Startseite ist dann weg).
-// Der Knopf oben in der Leiste klappt sie zu einem schmalen Streifen ein und wieder aus (gemerkt in localStorage).
+// Seitenleiste links (im Editor nicht, die Startseite ist dann weg): "Home" (oberste Ebene), darunter die Favoriten
+// (ordner.favorit, je Ordner im Menue der Kachel an/aus; alphabetisch, ein Tipp oeffnet den Ordner), unten
+// "Einstellungen" (eigene Seite #/einstellungen statt der Kacheln). Der kleine Knopf oben rechts klappt sie zu einer
+// schmalen Leiste ein (nur Symbole, bei Favoriten darunter die ersten vier Zeichen) und wieder aus (gemerkt in
+// localStorage).
+// "Vorbereitung syncen" (vor "Letztes Dokument", nur auf dem Geraet, das die Lieferungen von stundenVorbereiten
+// empfaengt, eingang.js): holt sie sofort und sagt in der Meldungszeile, was dabei herauskam.
 // Farbe (ordner.farbe, farben.js): je Ordner im Menue der Kachel ("Farbe …": Vorgaben, Farbwaehler, Hexcode); faerbt
 // die Kacheln des Ordners, seiner Unterordner (ohne eigene Farbe) und ihrer Dokumente und die Eintraege der Seitenleiste.
 // Auswahl (wie Goodnotes): eine Kachel mit zwei Fingern halten oder "Auswählen" - dann waehlt ein Tipp Kacheln an und ab,
@@ -17,6 +21,7 @@ import {importieren, SchonDa} from './import.js';
 import {speicherStand, dauerhaftErbitten} from './offline.js';
 import {sortierer, gleich, freierTitel} from './namen.js';
 import * as Sicherung from './sicherung.js';
+import * as Eingang from './eingang.js';
 import {A4} from './seiten.js';
 import {mitStiftOeffnen} from './editor.js';
 import {FARBEN, hexLesen, farbQuelle, farbeVon, variablen} from './farben.js';
@@ -24,9 +29,11 @@ import {FARBEN, hexLesen, farbQuelle, farbeVon, variablen} from './farben.js';
 const $ = sel => document.querySelector(sel);
 const kacheln = $('.kacheln'), krumen = $('.krumen'), titel = $('.ordner-titel'), leer = $('.leer');
 const meldungZeile = $('.start-meldung'), speicherZeile = $('.speicher-status');
-const favoriten = $('.favoriten'), favoritenListe = $('.favoriten-liste');
-const WURZEL = 'Meine Notizen', NAME_MAX = 120, SICHER_MS = 4000, NOTIZ = 'Notiz';
+const leiste = $('.seitenleiste'), favoritenListe = $('.favoriten-liste');
+const dateien = $('.dateien'), einstellungen = $('.einstellungen');
+const WURZEL = 'Home', NAME_MAX = 120, SICHER_MS = 4000, NOTIZ = 'Notiz';
 let ordner = null;            // aktueller Ordner (id) oder null
+let einstellungenAn = false;  // statt der Kacheln die Einstellungen (#/einstellungen)
 let zeichnung = 0;            // laufende Nummer: nur die juengste Darstellung schreibt ins DOM
 let bildUrls = [];            // Vorschau-URLs der gezeigten Kacheln (beim Neuzeichnen freigeben)
 
@@ -42,9 +49,49 @@ export const ordnerHref = id => (id ? `#/ordner/${encodeURIComponent(id)}` : '#/
 export async function zeigen(id) {
   auswahlBeenden();
   ordner = id;
-  await Promise.all([zeichnen(), letztesAnzeigen()]);
+  seiteWaehlen(false);
+  await Promise.all([zeichnen(), letztesAnzeigen(), syncAnzeigen()]);
   speicherAnzeigen();
 }
+
+// Die Einstellungen zeigen (Kacheln, Knoepfe und Krumen weg)
+export async function einstellungenZeigen() {
+  auswahlBeenden();
+  menueZu();
+  ordner = null;
+  seiteWaehlen(true);
+  await zeichnen();
+  speicherAnzeigen();
+}
+
+function seiteWaehlen(an) {
+  einstellungenAn = an;
+  dateien.hidden = an;
+  einstellungen.hidden = !an;
+  if (an) { krumen.hidden = true; titel.textContent = 'Einstellungen'; document.title = 'Einstellungen · myNotes'; }
+  for (const a of leiste.querySelectorAll('.leiste-eintrag')) a.removeAttribute('aria-current');
+  if (an) leiste.querySelector('.leiste-einstellungen').setAttribute('aria-current', 'page');
+}
+
+// "Vorbereitung syncen": nur, solange dieses Geraet die Lieferungen empfaengt (der gemerkte Stand, ohne das NAS zu
+// fragen; antwortet es spaeter "ein anderes", meldet eingang.js das und der Knopf verschwindet)
+const syncKnopf = $('.eingang-jetzt'), SYNC_TEXT = syncKnopf.textContent;
+async function syncAnzeigen() {
+  const u = await Eingang.ueberblick().catch(() => null);
+  syncKnopf.hidden = !(u && u.eingerichtet && u.empfaenger === 'this');
+}
+syncKnopf.addEventListener('click', async () => {
+  syncKnopf.disabled = true;
+  syncKnopf.textContent = 'Synce …';
+  melden('');
+  let e;
+  try { e = await Eingang.jetzt(); }
+  catch (err) { e = {text: String((err && err.message) || err), fehler: true}; }
+  finally { syncKnopf.disabled = false; syncKnopf.textContent = SYNC_TEXT; }
+  melden(e.text, e.fehler);
+  syncAnzeigen().catch(() => {});
+});
+document.addEventListener('tafel-geraetecode', () => { syncAnzeigen().catch(() => {}); });
 
 // "Letztes Dokument": zurueck in den Reiter, der im Editor zuletzt aktiv war (Sitzung 'editor', editor.js),
 // auf der Seite, auf der er stand. Nur, wenn es das Dokument noch gibt.
@@ -73,15 +120,18 @@ async function zeichnen() {
     ordner = null;
     return zeichnen();
   }
-  // Krumen: Meine Notizen > ... > aktueller Ordner
+  favoritenZeichnen(alle);
+  if (einstellungenAn) return;
+  // Krumen: Home > ... > aktueller Ordner
   const pfad = [];
   for (let o = hier; o; o = alle.find(x => x.id === o.eltern)) pfad.unshift(o);
-  krumen.innerHTML = pfad.length ? [`<a href="#/">${WURZEL}</a>`, ...pfad.slice(0, -1).map(o =>
+  krumen.innerHTML = pfad.length ? [`<a href="#/">${e(WURZEL)}</a>`, ...pfad.slice(0, -1).map(o =>
     `<a href="${ordnerHref(o.id)}">${e(o.name)}</a>`), `<span>${e(hier.name)}</span>`].join(' <span class="trenner">›</span> ') : '';
   krumen.hidden = !pfad.length;
   titel.textContent = hier ? hier.name : WURZEL;
   document.title = hier ? `${hier.name} · myNotes` : 'myNotes';
-  favoritenZeichnen(alle);
+  const home = leiste.querySelector('.leiste-home');
+  if (hier) home.removeAttribute('aria-current'); else home.setAttribute('aria-current', 'page');
 
   const unter = alle.filter(o => o.eltern === ordner).sort((a, b) => sortierer.compare(a.name, b.name));
   const dokHier = doks.filter(d => d.ordner === ordner).sort((a, b) => sortierer.compare(a.titel, b.titel));
@@ -130,27 +180,31 @@ async function markenAktualisieren() {
 document.addEventListener('mynotes-sicherung', () => { markenAktualisieren().catch(() => {}); });
 // Reiter eines geloeschten Dokuments geschlossen (editor.js): "Letztes Dokument" auffrischen
 document.addEventListener('mynotes-reiter', () => { letztesAnzeigen().catch(() => {}); });
-// Lieferungen von stundenVorbereiten (eingang.js): melden, was kam, und neu zeichnen (nur auf der Startseite)
+// Lieferungen von stundenVorbereiten (eingang.js): melden, was kam, und neu zeichnen (nur auf der Startseite);
+// auch, wenn ein anderes Geraet den Empfang uebernommen hat ("Vorbereitung syncen" verschwindet dann)
 document.addEventListener('mynotes-eingang', ev => {
   if (document.documentElement.classList.contains('im-editor')) return;
   if (ev.detail && ev.detail.text) melden(ev.detail.text);
   zeichnen().catch(() => {});
+  syncAnzeigen().catch(() => {});
 });
 
-// Seitenleiste "Favoriten": alle Ordner mit favorit, alphabetisch; der aktuelle Ordner ist markiert. Gibt es zwei
-// Favoriten mit demselben Namen, steht darunter, in welchem Ordner sie liegen.
+// Favoriten in der Seitenleiste: alle Ordner mit favorit, alphabetisch; der aktuelle Ordner ist markiert. Gibt es zwei
+// Favoriten mit demselben Namen, steht darunter, in welchem Ordner sie liegen. Eingeklappt zeigt die Leiste statt des
+// Namens nur seine ersten vier Zeichen (.favorit-kurz; der ganze Name bleibt fuer Vorleser und im title).
 const ORDNER_BILD = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M3.5 6.5a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2v8.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>';
 function favoritenZeichnen(alle) {
   const ortVon = o => { const el = alle.find(x => x.id === o.eltern); return el ? el.name : WURZEL; };
   const favs = alle.filter(o => o.favorit)
     .sort((a, b) => sortierer.compare(a.name, b.name) || sortierer.compare(ortVon(a), ortVon(b)));
-  favoriten.hidden = !favs.length;
+  favoritenListe.hidden = !favs.length;
   favoritenListe.innerHTML = favs.map(o => {
     const doppelt = favs.some(x => x !== o && gleich(x.name, o.name));
     const ort = doppelt ? `<span class="favorit-ort">in ${e(ortVon(o))}</span>` : '';
     const f = faerbung(farbeVon(alle, o.id));
-    return `<li><a class="favorit${f.klasse}"${f.stil} href="${ordnerHref(o.id)}"${o.id === ordner ? ' aria-current="page"' : ''}>${ORDNER_BILD}
-      <span class="favorit-text"><span class="favorit-name">${e(o.name)}</span>${ort}</span></a></li>`;
+    const kurz = [...o.name].slice(0, 4).join('');
+    return `<li><a class="favorit${f.klasse}"${f.stil} href="${ordnerHref(o.id)}" title="${e(o.name)}${doppelt ? ` (in ${e(ortVon(o))})` : ''}"${o.id === ordner && !einstellungenAn ? ' aria-current="page"' : ''}>${ORDNER_BILD}
+      <span class="favorit-kurz" aria-hidden="true">${e(kurz)}</span><span class="favorit-text"><span class="favorit-name">${e(o.name)}</span>${ort}</span></a></li>`;
   }).join('');
 }
 
@@ -475,18 +529,19 @@ async function farbeWaehlen(id) {
   await zeichnen();
 }
 
-// Seitenleiste ein- und ausklappen; eingeklappt bleibt nur der Knopf. Die Wahl bleibt (auch nach dem Neuladen).
-const KLAPPE_SCHLUESSEL = 'mynotes-favoriten', klappe = $('.favoriten-klappe');
+// Seitenleiste ein- und ausklappen; eingeklappt bleiben die Symbole (Favoriten mit vier Zeichen). Die Wahl bleibt
+// (auch nach dem Neuladen; der Schluessel stammt aus der Zeit, als die Leiste nur Favoriten hatte).
+const KLAPPE_SCHLUESSEL = 'mynotes-favoriten', klappe = $('.leiste-klappe');
 function klappeSetzen(zu) {
-  favoriten.classList.toggle('zu', zu);
+  leiste.classList.toggle('zu', zu);
   klappe.setAttribute('aria-expanded', String(!zu));
-  const text = zu ? 'Favoriten ausklappen' : 'Favoriten einklappen';
+  const text = zu ? 'Seitenleiste ausklappen' : 'Seitenleiste einklappen';
   klappe.title = text;
   klappe.setAttribute('aria-label', text);
 }
 try { klappeSetzen(localStorage.getItem(KLAPPE_SCHLUESSEL) === 'zu'); } catch { /* ohne Speicher: ausgeklappt */ }
 klappe.addEventListener('click', () => {
-  const zu = !favoriten.classList.contains('zu');
+  const zu = !leiste.classList.contains('zu');
   klappeSetzen(zu);
   try { localStorage.setItem(KLAPPE_SCHLUESSEL, zu ? 'zu' : 'auf'); } catch { /* egal */ }
 });
@@ -744,7 +799,7 @@ const hinweis = $('.ziehen-hinweis');
 let ziehTiefe = 0;
 // nur auf der Startseite (im Editor gibt es keinen Ordner, in den ein PDF fallen koennte)
 const mitDateien = ev => ev.dataTransfer && [...ev.dataTransfer.types].includes('Files')
-  && !document.documentElement.classList.contains('im-editor');
+  && !document.documentElement.classList.contains('im-editor') && !einstellungenAn;
 document.addEventListener('dragenter', ev => { if (mitDateien(ev)) { ziehTiefe++; hinweis.hidden = false; } });
 document.addEventListener('dragleave', ev => { if (mitDateien(ev) && --ziehTiefe <= 0) { ziehTiefe = 0; hinweis.hidden = true; } });
 document.addEventListener('dragover', ev => { if (mitDateien(ev)) ev.preventDefault(); });

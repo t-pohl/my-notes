@@ -11,9 +11,14 @@ html { -webkit-tap-highlight-color: transparent; }
   -webkit-user-select: none; user-select: none; }
 @media (hover: hover) { .knopf:hover { background: #eef2f5; } }
 .knopf-haupt { background: #135e66; border-color: #135e66; color: #fff; }
-/* Letztes Dokument: rechts, mit dem Titel (gekuerzt) */
-.letztes-dokument { margin-left: auto; text-decoration: none; max-width: min(26rem, 100%); }
-.letztes-dokument[hidden] { display: none; }
+/* Rechts in der Knopfzeile: Kacheln|Liste, "Vorbereitung syncen" (start.js, nur auf dem Empfaenger), Letztes Dokument
+   (mit dem Titel, gekuerzt). Der erste sichtbare davon schiebt die Gruppe nach rechts. */
+.letztes-dokument, .eingang-jetzt { margin-left: auto; }
+.letztes-dokument { text-decoration: none; max-width: min(26rem, 100%); }
+.letztes-dokument[hidden], .eingang-jetzt[hidden] { display: none; }
+.ansicht-wahl:not([hidden]) ~ :is(.eingang-jetzt, .letztes-dokument),
+.eingang-jetzt:not([hidden]) ~ .letztes-dokument { margin-left: 0; }
+.eingang-jetzt:disabled { opacity: .6; cursor: default; }
 .letztes-titel { font-weight: 400; color: #64748b; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (hover: hover) { .knopf-haupt:hover { background: #0f4d54; } }
 /* Haekchen "Bildschirm fuellen" neben dem Import (gilt fuer die naechsten Importe, start.js merkt es sich) */
@@ -28,58 +33,76 @@ html { -webkit-tap-highlight-color: transparent; }
 .start-meldung.fehler { color: #b91c1c; }
 .leer { color: #64748b; }
 
-/* Seitenleiste "Favoriten" links (start.js, nur mit Favoriten): eine Liste, so hoch wie der Bildschirm unter der
-   .leiste (--leiste: deren Hoehe) und dort beim Scrollen stehend, rechts eine feine Linie (wie ueber .einstellungen).
-   Zeilen mindestens 44 px hoch (Finger). .zu (Knopf .favoriten-klappe, links oben, bleibt stehen): die Leiste gleitet
-   auf einen schmalen Streifen mit dem Knopf zusammen, Ueberschrift und Liste blenden aus (Inhalt in fester Breite,
-   damit beim Gleiten nichts umbricht). Schmal (iPhone): ueber dem Inhalt, Linie darunter, die Liste klappt nach oben. */
+/* Seitenleiste links (start.js): oben rechts der kleine runde Knopf .leiste-klappe, darunter "Home", die Favoriten und
+   ganz unten "Einstellungen". So hoch wie der Bildschirm unter der .leiste (--leiste: deren Hoehe) und dort beim
+   Scrollen stehend, rechts eine feine Linie. Zeilen mindestens 44 px hoch (Finger). Markiert (aria-current): der
+   gezeigte Ordner, Home auf der obersten Ebene oder die Einstellungen.
+   .zu: die Leiste gleitet auf eine schmale Spalte zusammen, so breit wie der Knopf plus Rand. Jeder Eintrag ist dann
+   ein Symbol, Favoriten darunter mit den ersten vier Zeichen (.favorit-kurz). Waehrend des Gleitens: ausgeklappt sind
+   die Eintraege mindestens so breit wie die offene Leiste (kein Umbruch, die Leiste schneidet ab), eingeklappt so
+   breit wie die Spalte (die Symbole gleiten mit), der Knopf steht immer rechts und gleitet mit dem Rand.
+   Schmal (iPhone): ueber dem Inhalt, Linie darunter, die Eintraege klappen nach oben weg. */
 .start-rumpf { display: flex; align-items: flex-start; --leiste: calc(max(.8rem, env(safe-area-inset-top)) + 2.4rem);
-  --gleiten: .28s cubic-bezier(.4, 0, .2, 1); }
+  --gleiten: .28s cubic-bezier(.4, 0, .2, 1); --spalte: 2.75rem; }
 .start-rumpf > main { flex: 1 1 auto; min-width: 0; }
-.favoriten { flex: none; width: 14rem; box-sizing: border-box; position: sticky; top: var(--leiste);
+.seitenleiste { flex: none; width: 14rem; box-sizing: border-box; position: sticky; top: var(--leiste);
   height: calc(100vh - var(--leiste)); height: calc(100dvh - var(--leiste)); overflow: hidden auto;
-  padding: 1.6rem .4rem 1.5rem 1rem; border-right: 1px solid #dbe2ea; transition: width var(--gleiten); }
-.favoriten[hidden] { display: none; }
-.favoriten.zu { width: 4.3rem; overflow-y: hidden; }
-.favoriten-kopf, .favoriten-liste { width: 12.6rem; }
-.favoriten-kopf { display: flex; align-items: center; gap: .1rem; margin-bottom: .2rem; }
-.favoriten-titel { font-size: .78rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: #64748b;
-  margin: 0; white-space: nowrap; }
-.favoriten-klappe { flex: none; width: 2.75rem; height: 2.75rem; display: flex; align-items: center; justify-content: center;
-  border: 0; border-radius: 10px; background: transparent; color: #135e66; cursor: pointer; }
-@media (hover: hover) { .favoriten-klappe:hover { background: #e6ecf0; } }
-.favoriten-klappe:focus-visible { outline: 3px solid #4fe0dc; outline-offset: -3px; }
-.favoriten-titel, .favoriten-liste { transition: opacity var(--gleiten), visibility 0s; }
-.favoriten.zu .favoriten-titel, .favoriten.zu .favoriten-liste { opacity: 0; visibility: hidden;
-  transition: opacity var(--gleiten), visibility 0s .28s; }
-.favoriten-liste { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .15rem; }
-.favorit { display: flex; align-items: center; gap: .6rem; min-height: 2.75rem; padding: .45rem .7rem; border-radius: 10px;
-  color: #1e3348; text-decoration: none; font-weight: 600; line-height: 1.25; }
-.favorit svg { flex: none; color: #135e66; }
+  display: flex; flex-direction: column; padding: .9rem .7rem 1.2rem; border-right: 1px solid #dbe2ea;
+  scrollbar-width: thin; transition: width var(--gleiten); }
+.leiste-kopf { display: flex; justify-content: flex-end; margin-bottom: .5rem; }
+.leiste-klappe { flex: none; width: var(--spalte); height: var(--spalte); display: flex; align-items: center;
+  justify-content: center; padding: 0; border: 1px solid #dbe2ea; border-radius: 50%; background: #fff; color: #1e3348;
+  cursor: pointer; box-shadow: 0 1px 3px rgba(15, 23, 42, .08); }
+@media (hover: hover) { .leiste-klappe:hover { background: #eef2f5; } }
+.leiste-klappe:focus-visible { outline: 3px solid #4fe0dc; outline-offset: 2px; }
+.leiste-eintraege { flex: 1 0 auto; display: flex; flex-direction: column; gap: .15rem; min-width: calc(14rem - 1.4rem - 1px); }
+.favoriten-liste { list-style: none; margin: .5rem 0 0; padding: .5rem 0 0; border-top: 1px solid #e2e8f0;
+  display: flex; flex-direction: column; gap: .15rem; margin-bottom: 1rem; }
+.favoriten-liste[hidden] { display: none; }
+.leiste-einstellungen { margin-top: auto; }
+.leiste-eintrag, .favorit { display: flex; align-items: center; gap: .6rem; min-height: 2.75rem; box-sizing: border-box;
+  padding: .45rem .7rem; border-radius: 10px; color: #1e3348; text-decoration: none; font-weight: 600; line-height: 1.25; }
+.leiste-eintrag svg, .favorit svg { flex: none; color: #135e66; }
 .favorit-text { display: flex; flex-direction: column; min-width: 0; }
 .favorit-name { overflow-wrap: anywhere; }
 .favorit-ort { font-size: .8rem; font-weight: 400; color: #64748b; }
-.favorit[aria-current=page] { background: #135e66; color: #fff; }
-.favorit[aria-current=page] svg, .favorit[aria-current=page] .favorit-ort { color: #d7e6ea; }
-@media (hover: hover) { .favorit:hover:not([aria-current]) { background: #e6ecf0; } }
-.favorit:focus-visible { outline: 3px solid #4fe0dc; outline-offset: -3px; }
+.favorit-kurz { display: none; }
+.leiste-eintrag[aria-current=page], .favorit[aria-current=page] { background: #135e66; color: #fff; }
+.leiste-eintrag[aria-current=page] svg, .favorit[aria-current=page] svg,
+.favorit[aria-current=page] .favorit-ort { color: #d7e6ea; }
+@media (hover: hover) { .leiste-eintrag:hover:not([aria-current]), .favorit:hover:not([aria-current]) { background: #e6ecf0; } }
+.leiste-eintrag:focus-visible, .favorit:focus-visible { outline: 3px solid #4fe0dc; outline-offset: -3px; }
 /* gefaerbter Ordner (farben.js setzt --farbe ...): Symbol gefuellt in der Farbe, der aktuelle Eintrag in der Farbe */
 .favorit.gefaerbt svg path { fill: var(--farbe); stroke: var(--farbe-rand); }
 .favorit.gefaerbt[aria-current=page] { background: var(--farbe); color: var(--farbe-text); }
 .favorit.gefaerbt[aria-current=page] svg path { fill: none; stroke: currentColor; }
 .favorit.gefaerbt[aria-current=page] .favorit-ort { color: inherit; opacity: .8; }
+@media (min-width: 641px) {
+  .seitenleiste.zu { width: calc(var(--spalte) + 1.4rem + 1px); }
+  .seitenleiste.zu .leiste-eintraege { min-width: 0; }
+  .seitenleiste.zu .favoriten-liste { margin-top: .35rem; padding-top: .35rem; }
+  .seitenleiste.zu :is(.leiste-eintrag, .favorit) { flex-direction: column; justify-content: center; gap: .1rem;
+    padding: .4rem .1rem; }
+  .seitenleiste.zu :is(.leiste-eintrag, .favorit) svg { width: 22px; height: 22px; }
+  /* der ganze Name bleibt fuer Vorleser (aria), sichtbar ist nur die Kurzform */
+  .seitenleiste.zu :is(.eintrag-name, .favorit-text) { position: absolute; width: 1px; height: 1px; overflow: hidden;
+    clip-path: inset(50%); white-space: nowrap; }
+  .seitenleiste.zu .favorit-kurz { display: block; max-width: 100%; overflow: hidden; white-space: nowrap;
+    font-size: .7rem; line-height: 1.1; letter-spacing: -.01em; }
+}
 @media (max-width: 640px) {
   .start-rumpf { flex-direction: column; align-items: stretch; }
-  .favoriten, .favoriten.zu { position: static; width: auto; height: auto; overflow: visible; padding: .6rem 1rem;
+  .seitenleiste { position: static; width: auto; height: auto; overflow: visible; padding: .6rem 1rem;
     border-right: 0; border-bottom: 1px solid #dbe2ea; }
-  .favoriten-kopf, .favoriten-liste { width: auto; }
-  .favoriten-liste { max-height: 40rem; overflow: hidden;
+  .leiste-kopf { margin-bottom: .2rem; }
+  .leiste-eintraege { min-width: 0; max-height: 40rem; overflow: hidden;
     transition: max-height var(--gleiten), opacity var(--gleiten), visibility 0s; }
-  .favoriten.zu .favoriten-titel { opacity: 1; visibility: visible; }
-  .favoriten.zu .favoriten-liste { max-height: 0; transition: max-height var(--gleiten), opacity var(--gleiten), visibility 0s .28s; }
+  .leiste-einstellungen { margin-top: .5rem; }
+  .seitenleiste.zu .leiste-eintraege { max-height: 0; opacity: 0; visibility: hidden;
+    transition: max-height var(--gleiten), opacity var(--gleiten), visibility 0s .28s; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .favoriten, .favoriten-titel, .favoriten-liste, .favoriten.zu .favoriten-titel, .favoriten.zu .favoriten-liste { transition: none; }
+  .seitenleiste, .leiste-eintraege, .seitenleiste.zu .leiste-eintraege { transition: none; }
 }
 
 /* Kacheln: Ordner wie die Stufen-Kacheln, Dokumente mit Vorschau der ersten Seite */
@@ -118,7 +141,6 @@ html { -webkit-tap-highlight-color: transparent; }
 .ansicht-wahl { display: inline-flex; margin-left: auto; padding: 2px; border: 1px solid #cbd5e1; border-radius: 999px;
   background: #fff; }
 .ansicht-wahl[hidden] { display: none; }
-.ansicht-wahl:not([hidden]) + .letztes-dokument { margin-left: 0; }
 .ansicht-wahl button { display: flex; align-items: center; justify-content: center; width: 2.75rem; height: 2.3rem;
   border: 0; border-radius: 999px; background: transparent; color: #64748b; cursor: pointer; }
 @media (hover: hover) { .ansicht-wahl button:hover:not([aria-pressed=true]) { background: #eef2f5; color: #1e3348; } }
@@ -207,7 +229,9 @@ html { -webkit-tap-highlight-color: transparent; }
 @media (hover: hover) { .ordner-wahl li button:hover:not(:disabled) { background: #eef2f5; } }
 .ordner-wahl li button:disabled { color: #94a3b8; cursor: default; }
 
-.einstellungen { margin-top: 2.5rem; border-top: 1px solid #dbe2ea; padding-top: 1rem; color: #475569; font-size: .92rem; }
+/* Seite "Einstellungen" (#/einstellungen, start.js): statt der Kacheln (.dateien) */
+.einstellungen { margin-top: 1rem; color: #475569; font-size: .92rem; }
+.einstellungen .app-einrichten { max-width: 46rem; box-sizing: border-box; }
 .speicher-status { margin: .3rem 0; }
 .daten-hinweis { margin: .8rem 0 0; max-width: 46rem; line-height: 1.45; }
 /* Geraete-Code (js/geraetecode.js); wie .app-einrichten, aber auch in der Home-Bildschirm-App */
@@ -229,10 +253,6 @@ html { -webkit-tap-highlight-color: transparent; }
 .eingang-wahl input { margin-top: .3rem; }
 .eingang-stand { color: #475569; }
 .eingang-stand[data-fehler] { color: #b91c1c; }
-.eingang-knoepfe { display: flex; gap: .6rem; margin: .4rem 0 .6rem; }
-.eingang-knoepfe[hidden] { display: none; }
-.eingang-ergebnis { color: #0f5132; }
-.eingang-ergebnis[data-fehler] { color: #b91c1c; }
 /* Stand der NAS-Sicherung auf der Dokument-Kachel (sicherung.js) */
 .sicherung-marke { display: block; margin-top: .15rem; font-size: .78rem; color: #0f5132; }
 .sicherung-marke[hidden] { display: none; }
