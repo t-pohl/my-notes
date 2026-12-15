@@ -83,13 +83,21 @@ body.laser-an .folien-werkzeuge .folien-neu { position: relative; z-index: 3001;
 @media (hover: hover) { .folien-werkzeuge .stift-werkzeug:hover { color: #0f3d4a; background: #e3ebee; } }
 .folien-werkzeuge .stift-werkzeug[aria-pressed=true] { background: #0f3d4a; color: #fff; }
 .folien-werkzeuge .stift-werkzeug:disabled { opacity: .3; cursor: default; background: none; }
+/* Eingabe des Stifts: ueber dem Folienbereich, malt nichts */
 .stift-flaeche { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 50; pointer-events: none; }
+/* Ebenen (Schrift, Textmarker, Bilder, Lineal): Lage und Groesse setzt stift.js; auf scrollenden Seiten liegen sie im
+   Blatt und scrollen mit (Streifen, siehe streifenSetzen), sonst ueber dem Folienbereich */
+.tinte-ebene { position: absolute; left: 0; top: 0; pointer-events: none; }
+.schrift-flaeche { z-index: 50; }
 /* Textmarker: unter der Schrift, multipliziert mit der Folie -> durchscheinend, Text bleibt dunkel, Farben mischen sich */
-.marker-flaeche { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 49; pointer-events: none; mix-blend-mode: multiply; }
+.marker-flaeche { z-index: 49; mix-blend-mode: multiply; }
 /* Bilder (stift.js, myNotes "Bild einfügen"): unter Textmarker und Schrift */
-.bild-flaeche { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 48; pointer-events: none; }
-/* Lineal: ueber dem Textmarker, unter der Schrift (steht im DOM vor .stift-flaeche); Ereignisse kommen ueber die Stiftflaeche */
-.lineal-flaeche { position: absolute; left: 0; top: 0; z-index: 50; pointer-events: none; }   /* Lage und Groesse: stift.js (sichtbarer Ausschnitt) */
+.bild-flaeche { z-index: 48; }
+/* Lineal: ueber dem Textmarker, unter der Schrift (steht im DOM davor); Ereignisse kommen ueber die Stiftflaeche */
+.lineal-flaeche { z-index: 50; }   /* nur der sichtbare Ausschnitt */
+/* Scrollende Seiten: eigener Stapel, damit die Ebenen darin ueber dem ganzen Inhalt liegen (wie zuvor ueber dem
+   Folienbereich) und der Textmarker mit der Seite mischt */
+.folie-blatt { isolation: isolate; }
 .stift-flaeche.aktiv { pointer-events: auto; cursor: crosshair; touch-action: pan-x pan-y pinch-zoom; -webkit-user-select: none; user-select: none;
   -webkit-touch-callout: none; }
 /* Hineingezoomt: Werkzeuge (Stift samt Leiste, Laser, Vollbild) schweben im sichtbaren Ausschnitt (Position/Massstab

@@ -1,5 +1,6 @@
-/* --- Stift wie in Goodnotes: auf die Folien schreiben. Eine Zeichenflaeche liegt ueber dem Folienbereich (Reiter
-       und Werkzeuge bleiben bedienbar); solange der Stift an ist, faengt sie alles ab, nur ein kurzer Tipp auf etwas
+/* --- Stift wie in Goodnotes: auf die Folien schreiben. Eine Eingabeflaeche liegt ueber dem Folienbereich (Reiter
+       und Werkzeuge bleiben bedienbar), gemalt wird auf eigenen Flaechen im Streifen (siehe streifenSetzen: auf
+       scrollenden Seiten scrollen sie mit); solange der Stift an ist, faengt sie alles ab, nur ein kurzer Tipp auf etwas
        Anklickbares darunter (Knopf, Link, Feld, Knoten einer Simulation ...) klickt es an (link.js). Was geschrieben wurde,
        bleibt je Folie stehen (auch beim Folienwechsel und mit Stift aus), bis es geloescht wird. Koordinaten relativ
        zum Rahmen der Folie (TafelFolien.basis, siehe rahmen()), damit die Schrift beim Vollbild/Groessenwechsel
@@ -13,10 +14,14 @@
   const palette = document.querySelector('.stift-palette');
   const bereich = document.querySelector('main.folien');
   if (!knopf || !palette || !bereich) return;
+  // Eingabe: faengt bei Stift an Pencil, Maus und Finger ab (Klassen fuer den Zeiger), malt selbst nichts
   const flaeche = document.createElement('canvas');
   flaeche.className = 'stift-flaeche';
-  bereich.appendChild(flaeche);
-  const ctx = flaeche.getContext('2d');
+  flaeche.width = flaeche.height = 1;
+  // Schrift (Stift, Lasso, Radierer-Kreis): eine Ebene im Streifen wie Textmarker, Bilder und Lineal
+  const schriftFlaeche = document.createElement('canvas');
+  schriftFlaeche.className = 'schrift-flaeche tinte-ebene';
+  const ctx = schriftFlaeche.getContext('2d');
   // Textmarker: eigene Flaeche unter der Schrift, mit mix-blend-mode: multiply ueber der Folie. Text unter der Markierung
   // bleibt schwarz und lesbar. Jede Farbe malt (aufgehellt, MARKER_DECKUNG) deckend auf ihre eigene unsichtbare Ebene,
   // darum deckt sich gleiche Farbe nicht ab (zwei gelbe Striche bleiben an der Kreuzung gelb). Die sichtbare Flaeche ist
@@ -28,8 +33,7 @@
   // Farbe eine sichtbare Flaeche mit CSS-multiply (der Browser mischt jedes Bild alle Ebenen: deutlich weniger Bilder/s).
   // Alle Markerflaechen haben die halbe Aufloesung (breite, weiche Striche brauchen keine Retina-Schaerfe; 1/4 Speicher).
   const markerFlaeche = document.createElement('canvas');
-  markerFlaeche.className = 'marker-flaeche';
-  bereich.insertBefore(markerFlaeche, flaeche);
+  markerFlaeche.className = 'marker-flaeche tinte-ebene';
   const mctx = markerFlaeche.getContext('2d');
   /* Bilder (myNotes: Knopf "Bild einfügen", app/js/bilder.js): Ein Bild ist ein Eintrag in der Strichliste
      {bild: id, breite: 0, pkte: [[x0, y0], [x1, y1]]} (Ecke oben links und unten rechts, relativ wie Striche). So gelten
@@ -38,19 +42,20 @@
      Bild (CanvasImageSource) oder null (noch nicht geladen: graue Flaeche, der Wirt ruft TafelStift.malen()).
      Gezeichnet auf einer eigenen Flaeche unter Textmarker und Schrift; sie hat nur Pixel, solange die Folie Bilder hat. */
   const bildFlaeche = document.createElement('canvas');
-  bildFlaeche.className = 'bild-flaeche';
-  bereich.insertBefore(bildFlaeche, markerFlaeche);
+  bildFlaeche.className = 'bild-flaeche tinte-ebene';
   const bctx = bildFlaeche.getContext('2d');
   let br = 1;                                // Aufloesung der Bildflaeche (wie die Schrift, siehe groesse)
   // Lineal (siehe linealMalen): eigene Flaeche ueber dem Textmarker, unter der Schrift (Linien am Lineal liegen darueber)
   const linealFlaeche = document.createElement('canvas');
-  linealFlaeche.className = 'lineal-flaeche';
-  bereich.insertBefore(linealFlaeche, flaeche);
+  linealFlaeche.className = 'lineal-flaeche tinte-ebene';
   const lctx = linealFlaeche.getContext('2d');
+  // Reihenfolge = Stapel bei gleichem z-index (Lineal unter der Schrift); die Eingabe liegt immer im Folienbereich
+  const EBENEN = [bildFlaeche, markerFlaeche, linealFlaeche, schriftFlaeche];
+  bereich.append(...EBENEN, flaeche);
   const markerEbenen = new Map();            // Farbe -> 2d-Kontext ihrer unsichtbaren Ebene (nur Farben auf der Folie)
   let mr = 1;                                // Aufloesung der Markerflaechen (siehe groesse)
   const markerGroesse = c => {
-    c.canvas.width = Math.round(W * mr); c.canvas.height = Math.round(H * mr);
+    c.canvas.width = Math.round(BW * mr); c.canvas.height = Math.round(BH * mr);
     c.setTransform(mr, 0, 0, mr, 0, 0); c.lineCap = 'round'; c.lineJoin = 'round';
   };
   function markerCtx(farbe) {
@@ -79,7 +84,8 @@
   const dicke = {stift: 1, radierer: 1, marker: 1};   // gewaehlte Stufe je Werkzeug (0 duenn, 1 mittel, 2 dick)
   let an = false, farbe = FARBEN[0][1], werkzeug = 'stift', strich = null, zeiger = null;
   let wartet = null;                         // Stift auf Anklickbarem aufgesetzt (siehe pointerdown)
-  let W = 1, H = 1;                          // Groesse der Zeichenflaechen = Folienbereich (px)
+  let W = 1, H = 1;                          // Groesse des Folienbereichs (px); Punkte in "px der Flaeche" beziehen sich darauf
+  let BW = 1, BH = 1, ST = 0, zr = 1;        // Streifen: Breite, Hoehe, oben (px im Inhalt des Blatts), Aufloesung
   let lasso = null;                          // {pfad: [[x, y] relativ], auswahl: Striche (null = wird noch gezogen), laenge}
   // Folien-Element -> Liste von Strichen {farbe, breite, pkte: [[x, y] relativ]}. Am Element, nicht an der Nummer:
   // eine eingefuegte tmp-Folie verschiebt die Nummern der Folien dahinter.
@@ -196,15 +202,69 @@
   const zoom = () => (vv && vv.scale > 1 ? vv.scale : 1);
   function groesse() {
     W = bereich.clientWidth || 1; H = bereich.clientHeight || 1;
-    const r = Math.min((window.devicePixelRatio || 1) * zoom(), Math.max(1, Math.sqrt(12e6 / (W * H))));
-    flaeche.width = Math.round(W * r); flaeche.height = Math.round(H * r);
-    ctx.setTransform(r, 0, 0, r, 0, 0);
-    mr = Math.max(1, r / 2);
-    markerFlaeche.width = Math.round(W * mr); markerFlaeche.height = Math.round(H * mr);
-    markerEbenen.forEach(markerGroesse);
-    br = r; bildGroesse();
+    streifenSetzen();
     malen();
   }
+  /* Streifen: Auf einer scrollenden Seite (TafelFolien.scroller(): Blatt im Tafelbild, Seite in myNotes) liegen die
+     Ebenen (Schrift, Textmarker, Bilder, Lineal) im Blatt selbst und scrollen mit ihm. Beim Scrollen wird nichts neu
+     gemalt; Schrift und Seite verschiebt der Browser gemeinsam, sie sitzen in jedem Bild aufeinander.
+     Bisher schiefgegangen: Die Ebenen lagen fest ueber dem Folienbereich und wurden bei jedem scroll-Ereignis mit dem
+     neuen Versatz ganz neu gemalt. Safari scrollt die Seite selbst, das Malen kam ein Bild oder mehr spaeter an:
+     Schrift und Textmarker zitterten beim Scrollen gegen die Seite (Bildschirmaufnahme vom iPad, Marker bis eine halbe
+     Tabellenzeile daneben).
+     Eine Flaeche ueber die ganze Seite waere zu gross (iPad: ~12 Mio. Pixel je Flaeche), darum ein Streifen: der
+     sichtbare Teil und je ein Rand darueber und darunter, zusammen STREIFEN_MAX Hoehen (hineingezoomt weniger, damit die
+     Aufloesung bleibt, aber mindestens STREIFEN_MIN). Kommt der Rand beim Scrollen naeher als STREIFEN_NACH Hoehen,
+     wird der Streifen um den sichtbaren Teil herum neu gesetzt und gemalt (malen, ueber streifenPasst); kommt das Bild
+     dafuer spaet, deckt der alte Streifen noch alles ab. Der Streifen ragt nie ueber das Ende der Seite hinaus (sonst
+     wuerde sie laenger). Seiten, die nicht scrollen: die Ebenen liegen wie die Eingabe ueber dem Folienbereich.
+     Punkte und UI rechnen weiter in px des Folienbereichs (rahmen); gemalt wird mit imStreifen(R). */
+  const STREIFEN_MAX = 2, STREIFEN_MIN = 1.5, STREIFEN_NACH = .15;
+  function streifenSetzen() {
+    const f = window.TafelFolien.scroller(), ort = f || bereich;
+    const umgezogen = EBENEN.some(e => e.parentNode !== ort);
+    if (umgezogen) ort.append(...EBENEN);
+    const wunsch = (window.devicePixelRatio || 1) * zoom();
+    let bw = W, bh = H, st = 0;
+    if (f) {
+      const h = f.clientHeight || 1;
+      bw = f.clientWidth || 1;
+      let inhalt = f.scrollHeight;
+      if (umgezogen || ST + BH >= inhalt - 1) {            // haelt der Streifen die Seite lang? ohne ihn messen
+        EBENEN.forEach(e => { e.style.display = 'none'; });
+        inhalt = f.scrollHeight;
+        EBENEN.forEach(e => { e.style.display = ''; });
+      }
+      bh = Math.max(1, Math.min(inhalt, Math.round(Math.max(STREIFEN_MIN * h, Math.min(STREIFEN_MAX * h, 12e6 / (bw * wunsch * wunsch))))));
+      st = Math.round(Math.max(0, Math.min(inhalt - bh, f.scrollTop - (bh - h) / 2)));
+    }
+    const r = Math.min(wunsch, Math.max(1, Math.sqrt(12e6 / (bw * bh))));
+    if (bw !== BW || bh !== BH || r !== zr || schriftFlaeche.width <= 1) {
+      BW = bw; BH = bh; zr = r;
+      schriftFlaeche.width = Math.round(BW * r); schriftFlaeche.height = Math.round(BH * r);
+      mr = Math.max(1, r / 2);
+      markerFlaeche.width = Math.round(BW * mr); markerFlaeche.height = Math.round(BH * mr);
+      markerEbenen.forEach(markerGroesse);
+      br = r; bildGroesse();
+    }
+    ctx.setTransform(r, 0, 0, r, 0, 0);
+    ST = st;
+    [bildFlaeche, markerFlaeche, schriftFlaeche].forEach(e => {
+      e.style.left = '0px'; e.style.top = ST + 'px'; e.style.width = BW + 'px'; e.style.height = BH + 'px';
+    });
+  }
+  function streifenPasst() {                 // liegt der Streifen im richtigen Blatt und deckt den sichtbaren Teil mit Rand?
+    const f = window.TafelFolien.scroller();
+    if (schriftFlaeche.parentNode !== (f || bereich)) return false;
+    if (!f) return BW === W && BH === H;
+    const h = f.clientHeight, oben = f.scrollTop, rand = STREIFEN_NACH * h, ende = f.scrollHeight;
+    return f.clientWidth === BW && (ST <= 0 || ST <= oben - rand) && (ST + BH >= ende - 1 || ST + BH >= oben + h + rand);
+  }
+  function lage() {                          // Versatz des Streifens gegen den Folienbereich (px)
+    const a = schriftFlaeche.getBoundingClientRect(), b = bereich.getBoundingClientRect();
+    return {x: a.left - b.left, y: a.top - b.top};
+  }
+  const imStreifen = R => { const o = lage(); return {...R, x0: R.x0 - o.x, y0: R.y0 - o.y}; };   // Rahmen zum Malen
   function stil(ctx, s, R) {
     ctx.strokeStyle = ctx.fillStyle = s.marker ? markerFarbe(s.farbe) : s.farbe;
     ctx.lineWidth = s.breite * R.w;
@@ -213,17 +273,17 @@
   function zeichne(s, R) {
     const p = s.pkte;
     if (!p.length) return;
-    const ctx = s.marker ? markerCtx(s.farbe) : flaeche.getContext('2d');
+    const c = s.marker ? markerCtx(s.farbe) : ctx;
     const X = x => R.x0 + x * R.w, Y = y => R.y0 + y * R.h;
-    stil(ctx, s, R);
+    stil(c, s, R);
     if (p.length === 1) {                    // Punkt
-      ctx.beginPath(); ctx.arc(X(p[0][0]), Y(p[0][1]), ctx.lineWidth / 2, 0, Math.PI * 2); ctx.fill(); return;
+      c.beginPath(); c.arc(X(p[0][0]), Y(p[0][1]), c.lineWidth / 2, 0, Math.PI * 2); c.fill(); return;
     }
     const P = i => [X(p[i][0]), Y(p[i][1])], M = i => [X((p[i][0] + p[i + 1][0]) / 2), Y((p[i][1] + p[i + 1][1]) / 2)];
-    ctx.beginPath(); ctx.moveTo(...P(0));
-    for (let i = 1; i < p.length - 1; i++) stueck(ctx, p, i, P, M);
-    ctx.lineTo(...P(p.length - 1));
-    ctx.stroke();
+    c.beginPath(); c.moveTo(...P(0));
+    for (let i = 1; i < p.length - 1; i++) stueck(c, p, i, P, M);
+    c.lineTo(...P(p.length - 1));
+    c.stroke();
   }
   /* Ein Stueck der Kurve: von der Mitte davor ueber Punkt i (Kontrollpunkt) zur Mitte danach (P, M: px der Flaeche).
      Kehrt der Weg bei i um (Knick ueber 120 Grad), wird daraus kein Kurvenstueck, sondern gerade bis zum Punkt und dort
@@ -253,7 +313,7 @@
   // Weisser Stift: sein Schatten wuerde an jeder Naht grau, darum dort wie bisher die ganze Ebene neu.
   function weiter(s, ab, ende) {
     if (s.farbe === '#ffffff' && !s.marker) { malen('stift'); return; }
-    const R = rahmen(), p = s.pkte, n = p.length, c = s.marker ? markerCtx(s.farbe) : ctx;
+    const R = imStreifen(rahmen()), p = s.pkte, n = p.length, c = s.marker ? markerCtx(s.farbe) : ctx;
     const punkt = i => [R.x0 + p[i][0] * R.w, R.y0 + p[i][1] * R.h];
     const mitte = i => [R.x0 + (p[i][0] + p[i + 1][0]) / 2 * R.w, R.y0 + (p[i][1] + p[i + 1][1]) / 2 * R.h];
     c.save(); c.lineCap = 'round'; c.lineJoin = 'round';
@@ -283,19 +343,19 @@
   }
   // Bildflaeche: Pixel nur, solange die Folie Bilder hat (sonst 0 x 0, spart Speicher auf dem iPad)
   function bildGroesse() {
-    const mit = striche().some(s => s.bild), bw = mit ? Math.round(W * br) : 0, bh = mit ? Math.round(H * br) : 0;
+    const mit = striche().some(s => s.bild), bw = mit ? Math.round(BW * br) : 0, bh = mit ? Math.round(BH * br) : 0;
     if (bildFlaeche.width !== bw || bildFlaeche.height !== bh) { bildFlaeche.width = bw; bildFlaeche.height = bh; }
     bctx.setTransform(br, 0, 0, br, 0, 0);
   }
-  function bilderMalen(R = rahmen()) {
+  function bilderMalen(R = imStreifen(rahmen())) {   // R: Rahmen im Streifen
     bildGroesse();
     if (!bildFlaeche.width) return;
-    bctx.clearRect(0, 0, W, H);
+    bctx.clearRect(0, 0, BW, BH);
     const quelle = window.TafelFolien.bild;
     striche().forEach(s => {
       if (!s.bild) return;
       const [[x0, y0], [x1, y1]] = s.pkte, x = R.x0 + x0 * R.w, y = R.y0 + y0 * R.h, w = (x1 - x0) * R.w, h = (y1 - y0) * R.h;
-      if (x + w < 0 || y + h < 0 || x > W || y > H) return;
+      if (x + w < 0 || y + h < 0 || x > BW || y > BH) return;
       const b = quelle ? quelle(s.bild) : null;
       if (b) { bctx.imageSmoothingQuality = 'high'; bctx.drawImage(b, x, y, w, h); }
       else { bctx.fillStyle = '#e5eaee'; bctx.fillRect(x, y, w, h); }
@@ -303,28 +363,31 @@
   }
   // Nur die Ebene neu zeichnen, die sich aendert: Beim Schreiben bleibt die Markerflaeche unberuehrt und umgekehrt
   // (ebene 'stift' oder 'marker'; ohne Angabe alle, auch Bilder, z. B. nach Radieren, Rueckgaengig, Folienwechsel).
+  // Der Streifen passt nicht mehr (anderes Blatt, weggescrollt, Groesse): neu setzen, dann alle Ebenen.
   function malen(ebene) {
-    const stift = ebene !== 'marker', marker = ebene !== 'stift', R = rahmen();
-    if (!ebene) { linealMalen(); bilderMalen(R); }
+    if (!streifenPasst()) { streifenSetzen(); ebene = undefined; }
+    const R = rahmen(), Z = imStreifen(R);   // R: Folienbereich (Leiste), Z: im Streifen (gemalt)
+    const stift = ebene !== 'marker', marker = ebene !== 'stift';
+    if (!ebene) { linealMalen(); bilderMalen(Z); }
     if (marker) {                            // Ebenen von Farben, die nicht mehr vorkommen, fallen weg (Speicher)
       const farben = new Set(striche().filter(s => s.marker).map(s => s.farbe));
-      markerEbenen.forEach((c, f) => { if (farben.has(f)) c.clearRect(0, 0, W, H); else markerEbenen.delete(f); });
-      striche().forEach(s => { if (s.marker) zeichne(s, R); });
+      markerEbenen.forEach((c, f) => { if (farben.has(f)) c.clearRect(0, 0, BW, BH); else markerEbenen.delete(f); });
+      striche().forEach(s => { if (s.marker) zeichne(s, Z); });
       mischen();
     }
     if (!stift) return;
-    ctx.clearRect(0, 0, W, H);
+    ctx.clearRect(0, 0, BW, BH);
     ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     const lassoPfad = () => { ctx.beginPath();
-      lasso.pfad.forEach(([x, y], i) => ctx[i ? 'lineTo' : 'moveTo'](R.x0 + x * R.w, R.y0 + y * R.h)); };
+      lasso.pfad.forEach(([x, y], i) => ctx[i ? 'lineTo' : 'moveTo'](Z.x0 + x * Z.w, Z.y0 + y * Z.h)); };
     if (an && lasso && lasso.auswahl) {       // fertiges Lasso leicht getoent, unter der Schrift
       lassoPfad(); ctx.fillStyle = 'rgba(15,61,74,.06)'; ctx.fill();
     }
-    striche().forEach(s => { if (!s.marker && !s.bild) zeichne(s, R); });
+    striche().forEach(s => { if (!s.marker && !s.bild) zeichne(s, Z); });
     if (an && werkzeug === 'radierer' && zeiger) {          // Radierer-Kreis zeigt, wie viel er erwischt
       ctx.shadowBlur = 0; ctx.lineWidth = 1.5; ctx.setLineDash([4, 3]);
       ctx.strokeStyle = '#0f3d4a'; ctx.fillStyle = 'rgba(255,255,255,.35)';
-      ctx.beginPath(); ctx.arc(R.x0 + zeiger[0] * R.w, R.y0 + zeiger[1] * R.h, radius(R), 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.arc(Z.x0 + zeiger[0] * Z.w, Z.y0 + zeiger[1] * Z.h, radius(Z), 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     }
     if (an && lasso) {                       // Lasso gestrichelt; fertig: geschlossen (Endpunkt -> Startpunkt)
       lassoStil(ctx); lassoPfad();
@@ -348,7 +411,7 @@
     c.setLineDash([6, 5]); c.strokeStyle = '#0f3d4a';
   }
   function lassoWeiter(ab) {                 // nur die neuen Stuecke des Lassos; das Strichmuster setzt nahtlos fort
-    const p = lasso.pfad, R = rahmen();
+    const p = lasso.pfad, R = imStreifen(rahmen());
     ctx.save(); lassoStil(ctx); ctx.lineDashOffset = lasso.laenge;
     ctx.beginPath(); ctx.moveTo(R.x0 + p[ab][0] * R.w, R.y0 + p[ab][1] * R.h);
     for (let i = ab + 1; i < p.length; i++) {
@@ -455,6 +518,8 @@
     malen('stift');
   }
   function markerNeu(x0, y0, x1, y1, R) {    // Markerflaechen nur in diesem Rechteck (px der Flaeche) neu malen und mischen
+    const Z = imStreifen(R), dx = Z.x0 - R.x0, dy = Z.y0 - R.y0;   // in px des Streifens
+    x0 += dx; x1 += dx; y0 += dy; y1 += dy; R = Z;
     const X0 = Math.max(0, Math.floor(x0 * mr)), Y0 = Math.max(0, Math.floor(y0 * mr));   // aufs Pixelraster: keine Naehte
     const X1 = Math.min(markerFlaeche.width, Math.ceil(x1 * mr)), Y1 = Math.min(markerFlaeche.height, Math.ceil(y1 * mr));
     if (X1 <= X0 || Y1 <= Y0) return;
@@ -932,8 +997,13 @@
     return [g.f[0] / R.w, g.f[1] / R.h];
   }
   const glattEnde = R => [glatt.q[0] / R.w, glatt.q[1] / R.h];   // Stiftspitze bis auf r
+  // Scrollen: Die Ebenen scrollen mit (streifenSetzen); neu gemalt wird nur, wenn der Streifen nicht mehr reicht, das
+  // Lineal (deckt nur den sichtbaren Teil) wenn es nicht mehr reicht; die Auswahl-Leiste liegt im Folienbereich.
   document.addEventListener('scroll', e => {               // auch auf tmp-Folien (scroll steigt nicht auf: capture)
-    if (e.target === window.TafelFolien.scroller()) malen();
+    if (e.target !== window.TafelFolien.scroller()) return;
+    if (!streifenPasst()) { malen(); return; }
+    if (linealLage() && !linealPasst()) linealMalen();
+    leisteSetzen();
   }, true);
   const radius = R => DICKEN.radierer[dicke.radierer] * R.e;
   function radieren(e, R = rahmen()) {      // der Weg des Radierers seit der letzten Meldung (strich.zuletzt) wischt
@@ -1108,19 +1178,27 @@
   // Die Linealflaeche deckt nur den sichtbaren Ausschnitt ab (beim Pinch-Zoom: visualViewport), dafuer in voller
   // Aufloesung (devicePixelRatio x Zoom): Zahlen und Striche bleiben auch stark gezoomt scharf. Frueher deckte sie die
   // ganze Folie ab; mit der Grenze von ~12 Mio. Pixeln hatte sie gezoomt nur ein Drittel der noetigen Aufloesung.
+  function linealPasst() {                  // deckt die Linealflaeche beim Scrollen den sichtbaren Teil noch mit Rand ab?
+    if (linealFlaeche.width <= 1) return false;
+    const c = linealFlaeche.getBoundingClientRect(), z = schriftFlaeche.getBoundingClientRect();
+    const b = bereich.getBoundingClientRect(), a = ausschnitt(), rand = a.h / 10;
+    const oben = Math.max(b.top, a.t), unten = Math.min(b.bottom, a.t + a.h);
+    return (c.top <= oben - rand || c.top <= z.top + 1) && (c.bottom >= unten + rand || c.bottom >= z.bottom - 1);
+  }
   function linealMalen() {
     const g = linealLage(), c = lctx;
     if (!g) { if (linealFlaeche.width > 1) linealFlaeche.width = linealFlaeche.height = 1; return; }   // Speicher frei
-    const r = bereich.getBoundingClientRect();
-    // sichtbarer Teil der Folienflaeche in ihren px, mit 25 % Rand: beim Zoomen und Verschieben ist schon etwas da,
-    // bevor neu gezeichnet wird
+    const r = bereich.getBoundingClientRect(), o = lage();
+    // sichtbarer Teil der Folienflaeche in ihren px, mit 25 % Rand: beim Zoomen, Verschieben und Scrollen ist schon
+    // etwas da, bevor neu gezeichnet wird (linealPasst); nie ueber den Streifen hinaus (er liegt mit ihm im Blatt)
     const a = ausschnitt(), mx = a.w / 4, my = a.h / 4;
-    const x0 = Math.max(0, Math.floor(a.l - mx - r.left)), y0 = Math.max(0, Math.floor(a.t - my - r.top));
-    const x1 = Math.min(W, Math.ceil(a.l + a.w + mx - r.left)), y1 = Math.min(H, Math.ceil(a.t + a.h + my - r.top));
+    const x0 = Math.max(0, o.x, Math.floor(a.l - mx - r.left)), y0 = Math.max(o.y, Math.floor(a.t - my - r.top));
+    const x1 = Math.min(W, o.x + BW, Math.ceil(a.l + a.w + mx - r.left)), y1 = Math.min(o.y + BH, Math.ceil(a.t + a.h + my - r.top));
     if (x1 - x0 < 1 || y1 - y0 < 1) { linealFlaeche.width = linealFlaeche.height = 1; return; }
     const fw = x1 - x0, fh = y1 - y0, rr = Math.min((window.devicePixelRatio || 1) * zoom(), Math.sqrt(12e6 / (fw * fh)));
     const bw = Math.round(fw * rr), bh = Math.round(fh * rr), st = linealFlaeche.style;
-    st.left = x0 + 'px'; st.top = y0 + 'px'; st.width = fw + 'px'; st.height = fh + 'px';
+    // Lage im Blatt wie der Streifen (der liegt bei 0, ST und hier bei o)
+    st.left = x0 - o.x + 'px'; st.top = y0 - o.y + ST + 'px'; st.width = fw + 'px'; st.height = fh + 'px';
     if (linealFlaeche.width !== bw || linealFlaeche.height !== bh) { linealFlaeche.width = bw; linealFlaeche.height = bh; }
     c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, bw, bh);
     const w = lineal().winkel, px = 1 / zoom(), h = g.h, cm = rahmen().cm, mm = cm / 10;

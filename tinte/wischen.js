@@ -17,7 +17,7 @@
   const herausgezoomt = () => !vv || vv.scale < 1.01;
   const sanft = matchMedia('(prefers-reduced-motion: reduce)');
   const SPERRE = '.folien-kopf, .folien-werkzeuge, .auswahl-leiste, .auswahl-feld, .blatt-texte, button, a[href], input, select, textarea, audio,'
-    + ' [draggable=true], [contenteditable]:not([contenteditable=false]), canvas:not(.stift-flaeche):not(.marker-flaeche)';
+    + ' [draggable=true], [contenteditable]:not([contenteditable=false]), canvas:not(.stift-flaeche):not(.tinte-ebene)';
   // Darf ein Wischen, das hier beginnt, blaettern? Nicht, wo ein Element waagrechtes Ziehen selbst uebernimmt
   // (touch-action ohne pan-x, z. B. "none" bei Puzzleteilen, die per Pointer-Events gezogen werden), und nicht auf der
   // Zeitleiste eines Videos (unteres Viertel, mindestens 80 px) - der Rest eines Videos fuellt oft die ganze Folie.
