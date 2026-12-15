@@ -1,6 +1,7 @@
 /* --- Laserpointer wie in Goodnotes: roter Punkt folgt Maus/Stift, beim Ziehen eine leuchtende Spur. Mehrere
        Striche kurz nacheinander bleiben zusammen stehen und verblassen erst gemeinsam. Eine durchsichtige Flaeche
-       ueber der Seite faengt alle Klicks ab; nur der Laser-Knopf liegt darueber. --- */
+       liegt ueber der ganzen Seite samt Kopfzeile (nur Laser-, Stift-, Plus- und Export-Knopf liegen darueber); ein
+       kurzer Tipp auf etwas Anklickbares darunter (Reiter, Knopf, Link, ...) klickt es trotzdem an (link.js). --- */
 (function () {
   'use strict';
   const knopf = document.querySelector('.folien-laser');
@@ -55,7 +56,7 @@
     flaeche.hidden = !an;
     knopf.setAttribute('aria-pressed', String(an));
     document.body.classList.toggle('laser-an', an);
-    punkt = null; striche = []; strich = null;
+    punkt = null; striche = []; strich = null; klick = null;
     if (an) { groesse(); starten(); }
     return vorher;
   }
@@ -124,16 +125,21 @@
   // ein oder zwei Finger verschieben, zwei Finger zoomen (touch-action: pan-x pan-y pinch-zoom, siehe CSS).
   const zeigt = e => e.pointerType !== 'touch';
   let stiftUnten = false;                                  // Pencil liegt auf (fuer Browser ohne Touch.touchType)
+  // Aufgesetzt auf etwas Anklickbarem (link.js; Finger erledigt link.js selbst): bleibt es ein Tipp, klickt das
+  // Abheben es an, statt eine Spur zu hinterlassen
+  let klick = null;                                        // pointerdown auf Anklickbarem, bis der Zeiger sich bewegt
   flaeche.addEventListener('pointerdown', e => {
     if (!zeigt(e)) return;                                 // Finger: Browser verschiebt/zoomt
     e.preventDefault();
     if (e.pointerType === 'pen') stiftUnten = true;
     flaeche.setPointerCapture(e.pointerId);
+    klick = e.button === 0 && window.TafelLink && TafelLink.unter(e.clientX, e.clientY) ? e : null;
     punkt = pos(e); const blatt = blattUnter(e);
     strich = {pkte: [inhalt(punkt, blatt)], blatt}; striche.push(strich); starten();
   });
   flaeche.addEventListener('pointermove', e => {
     if (!zeigt(e)) return;
+    if (klick && klick.pointerId === e.pointerId && !TafelLink.getippt(klick, e)) klick = null;
     const liste = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
     if (strich) (liste.length ? liste : [e]).forEach(c => strich.pkte.push(inhalt(pos(c), strich.blatt)));
     punkt = pos(e); starten();
@@ -141,6 +147,10 @@
   function absetzen(e) {
     if (!zeigt(e)) return;
     if (e.pointerType === 'pen') stiftUnten = false;
+    const k = klick && klick.pointerId === e.pointerId && e.type === 'pointerup' && TafelLink.getippt(klick, e)
+      && TafelLink.unter(e.clientX, e.clientY);
+    klick = null;
+    if (k) { striche = striche.filter(s => s !== strich); TafelLink.klicken(k, e.clientX, e.clientY); }
     if (strich) { letztesEnde = performance.now(); strich = null; }
     if (e.pointerType !== 'mouse') punkt = null;   // Pencil: Punkt verschwindet beim Absetzen
     starten();

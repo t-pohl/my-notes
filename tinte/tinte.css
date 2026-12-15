@@ -46,7 +46,7 @@
 @media (hover: hover) { .folien-werkzeuge button:hover { color: #fff; background: rgba(255,255,255,.12); } }
 .folien-werkzeuge button[hidden] { display: none; }
 
-/* --- Laserpointer: Flaeche ueber allem faengt Klicks ab, nur der Laser-Knopf liegt darueber; an = hell wie Plus/Minus offen --- */
+/* --- Laserpointer: Flaeche ueber allem (ein Tipp auf Anklickbares geht durch, link.js), Laser-Knopf darueber; an = hell wie Plus/Minus offen --- */
 .folien-werkzeuge .folien-laser[aria-pressed=true] { background: rgba(255,255,255,.18); color: #fff; position: relative;
   z-index: 3001; }
 .laser-flaeche { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 3000; cursor: none;
@@ -97,6 +97,7 @@ body.laser-an .folien-werkzeuge .folien-neu { position: relative; z-index: 3001;
 .folien-werkzeuge.schwebt { position: fixed; z-index: 3002; transform-origin: 0 0; background: #0f3d4a; border-radius: 10px;
   padding: .3rem; box-shadow: 0 6px 18px rgba(15, 61, 74, .35); }
 .stift-flaeche.aktiv.radiert { cursor: cell; }
+.stift-flaeche.aktiv.klickbar { cursor: pointer; }   /* Maus ueber Anklickbarem: ein Klick geht durch (link.js) */
 .stift-flaeche.aktiv.lasso.verschiebbar { cursor: move; }
 .folien-werkzeuge .stift-dicke { flex: none; width: 1.8rem; height: 1.6rem; padding: 0; justify-content: center; border-radius: 6px; }
 @media (hover: hover) { .folien-werkzeuge .stift-dicke:hover { background: #e3ebee; } }
@@ -239,6 +240,6 @@ body.laser-an .folien-werkzeuge .folien-export { position: relative; z-index: 30
 .blatt-seitenende::after { right: .15rem; }
 .blatt-seitenende span { position: absolute; right: .2rem; bottom: 3px; font: 600 .62rem/1 'Segoe UI', system-ui, sans-serif;
   color: rgba(15, 61, 74, .55); letter-spacing: .02em; }
-/* --- Links (link.js): ein Finger-Tipp folgt ihnen auch bei Stift oder Laser an; der angetippte Link leuchtet kurz auf --- */
+/* --- Anklicken (link.js): ein Tipp auf Anklickbares geht auch bei Stift oder Laser an durch; es leuchtet kurz auf --- */
 .tafel-link-tipp { outline: 3px solid rgba(37, 99, 235, .55); outline-offset: 2px; background-color: rgba(37, 99, 235, .14);
   border-radius: 3px; }

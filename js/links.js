@@ -5,8 +5,8 @@
 //     einem neuen Tab (Web-App: Safari-Ansicht darueber, myNotes bleibt, wie es ist)
 //   - Ziel im selben PDF (Lesezeichen, Inhaltsverzeichnis, "naechste Seite"): springt auf die Seite, und auf die Hoehe,
 //     wenn das Ziel eine nennt. Seiten, die es in myNotes nicht mehr gibt, sind kein Ziel.
-// Mit Stift oder Laser an folgt ein Finger-Tipp dem Link durch deren Flaechen hindurch (tinte/link.js,
-// data-tafel-link); ohne tippt der Finger den Link selbst an.
+// Mit Stift oder Laser an folgt ein kurzer Tipp (Finger, Pencil, Maus) dem Link durch deren Flaechen hindurch
+// (tinte/link.js, data-tafel-link); ohne tippt man den Link selbst an.
 // Gebaut wird je Seiten-Element einmal, beim ersten Zeichnen (render.js) - so nur fuer Seiten, die man ansieht.
 import * as Seiten from './seiten.js';
 

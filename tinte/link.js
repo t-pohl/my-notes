@@ -1,33 +1,55 @@
-/* --- Links antippen: Ein kurzer Finger-Tipp auf einen Link folgt ihm, auch wenn Stift oder Laser an sind. Deren
-       Flaechen liegen dann ueber der Seite und fangen alles ab; wie in Goodnotes schreiben und zeigen dort nur Pencil
-       und Maus (auch ueber einem Link), Finger nie - darum gehoert ihr kurzer Tipp dem Link darunter. Ohne Stift und
-       Laser tippt der Finger den Link selbst an (Browser), dafuer braucht es dieses Modul nicht.
-       Ein Link ist a[href] (Tafelbild: [Text](URL) im Text, Ziel ein neuer Tab) oder ein Element mit data-tafel-link,
-       dessen click der Wirt behandelt (myNotes: Sprung auf eine Seite im selben PDF). Getroffen ist nur, was oben
-       liegt: Liegt ueber dem Link etwas anderes (Knopf, Banner), passiert nichts.
-       Ein Tipp: ein Finger, hoechstens TIPP_PX bewegt, hoechstens TIPP_MS lang, kein anderer Handler hat die Geste
-       (Lineal: touchstart mit preventDefault). Gefolgt wird im touchend: Das ist eine Nutzergeste, ein neuer Tab darf
-       sich oeffnen. Der angetippte Link leuchtet kurz auf (tinte.css, .tafel-link-tipp). --- */
+/* --- Anklicken durch Stift und Laser hindurch: Sind Stift oder Laser an, liegen ihre Flaechen ueber der Seite (der
+       Laser auch ueber der Kopfzeile) und fangen alles ab. Trotzdem bleibt alles Anklickbare darunter bedienbar:
+       Links, Knoepfe, Reiter, Felder, Kaestchen, Knoten einer Simulation ... Ein kurzer Tipp - Finger, Pencil oder
+       Maus - darauf klickt es an; wer zieht, schreibt bzw. zeigt wie immer, auch quer ueber einen Knopf.
+       Anklickbar ist das oberste Element unter dem Punkt (ohne die Flaechen von Stift und Laser), wenn es (in) einem
+       Link, Knopf, Reiter, Feld oder Element mit data-tafel-link (dessen click der Wirt behandelt; myNotes: Sprung
+       im selben PDF) liegt oder den Mauszeiger "pointer" hat (so zeigt jede Simulation, was man anklicken kann).
+       Gesperrte Knoepfe und Felder sind nicht anklickbar. Liegt ueber dem Ziel etwas anderes, passiert nichts.
+       Finger (dieses Modul, Touch-Ereignisse): ein Finger, hoechstens TIPP_PX bewegt, hoechstens TIPP_MS lang, kein
+       anderer Handler hat die Geste (Lineal: touchstart mit preventDefault). Geklickt wird im touchend: Das ist eine
+       Nutzergeste, ein neuer Tab darf sich oeffnen, ein Feld bekommt die Tastatur.
+       Pencil und Maus (laser.js, stift.js): Setzt der Stift auf etwas Anklickbarem auf, wartet er, bis er sich mehr
+       als TIPP_PX bewegt (dann schreibt er ab dem Aufsetzpunkt); hebt er vorher ab, ist es ein Klick (pointerup:
+       ebenfalls Nutzergeste). Der Laser zeigt sofort und klickt beim Abheben, wenn er sich nicht bewegt hat.
+       Das Angeklickte leuchtet kurz auf (tinte.css, .tafel-link-tipp). --- */
 (function () {
   'use strict';
   const FLAECHEN = '.stift-flaeche, .laser-flaeche';
-  const LINK = 'a[href], [data-tafel-link]';
-  const TIPP_PX = 10, TIPP_MS = 600, LEUCHTEN_MS = 400;
-  let tipp = null;
+  const KLICKBAR = 'a[href], button, [role=tab], [role=button], [role=link], [role=checkbox], [role=radio], input, ' +
+    'select, textarea, label, summary, [data-tafel-link], [contenteditable=""], [contenteditable=true]';
+  const FELD = 'select, textarea, [contenteditable=""], [contenteditable=true], input:not([type=button], [type=submit], ' +
+    '[type=reset], [type=checkbox], [type=radio], [type=file], [type=color], [type=image])';
+  const TIPP_PX = 10, TIPP_MS = 600, LEUCHTEN_MS = 400, DOPPEL_MS = 500;
+  let tipp = null, letzter = null;
 
-  // Oberstes Element unter dem Punkt ausser den Flaechen von Stift und Laser - ist es (in) ein(em) Link?
-  function linkUnter(x, y) {
+  // Oberstes Element unter dem Punkt ausser den Flaechen von Stift und Laser - ist es anklickbar? -> Element oder null
+  function unter(x, y) {
     for (const el of document.elementsFromPoint(x, y)) {
       if (el.matches(FLAECHEN)) continue;
-      return el.closest(LINK);
+      const k = el.closest(KLICKBAR);
+      if (k) return k.matches(':disabled') ? null : k;
+      return getComputedStyle(el).cursor === 'pointer' ? el : null;
     }
     return null;
   }
 
-  function folgen(a) {
-    a.classList.add('tafel-link-tipp');
-    setTimeout(() => a.classList.remove('tafel-link-tipp'), LEUCHTEN_MS);
-    a.click();
+  // Klickt el an (x, y: Client-px): Felder bekommen den Fokus (Auswahllisten klappen auf), alles andere einen click
+  // - HTML mit el.click() (Links folgen, Kaestchen schalten um; WebKit folgt einem selbst gebauten click auf einen
+  // Link nicht), SVG (Knoten, Kanten) mit einem gebauten -, zweimal kurz nacheinander auch einen dblclick.
+  function klicken(el, x, y) {
+    el.classList.add('tafel-link-tipp');
+    setTimeout(() => el.classList.remove('tafel-link-tipp'), LEUCHTEN_MS);
+    if (el.matches(FELD)) {
+      el.focus();
+      if (el.tagName === 'SELECT' && el.showPicker) try { el.showPicker(); } catch (_) { /* ohne Nutzergeste */ }
+      return;
+    }
+    const jetzt = performance.now(), doppelt = letzter && letzter.el === el && jetzt - letzter.zeit < DOPPEL_MS;
+    letzter = doppelt ? null : {el, zeit: jetzt};
+    const art = {bubbles: true, cancelable: true, composed: true, view: window, clientX: x, clientY: y, button: 0};
+    if (el instanceof HTMLElement) el.click(); else el.dispatchEvent(new MouseEvent('click', {...art, detail: doppelt ? 2 : 1}));
+    if (doppelt && el.isConnected) el.dispatchEvent(new MouseEvent('dblclick', {...art, detail: 2}));
   }
 
   const finger = (liste, id) => [...liste].find(t => t.identifier === id);
@@ -48,12 +70,13 @@
     if (!t || e.touches.length || e.timeStamp - t.zeit > TIPP_MS) return;
     const c = finger(e.changedTouches, t.id);
     if (!c || Math.hypot(c.clientX - t.x, c.clientY - t.y) > TIPP_PX) return;
-    const a = linkUnter(c.clientX, c.clientY);
-    if (!a) return;
+    const el = unter(c.clientX, c.clientY);
+    if (!el) return;
     if (e.cancelable) e.preventDefault();          // kein nachgestellter Klick auf die Flaeche
-    folgen(a);
+    klicken(el, c.clientX, c.clientY);
   }, {passive: false});
   document.addEventListener('touchcancel', () => { tipp = null; });
 
-  window.TafelLink = {unter: linkUnter};            // fuer Tests: welcher Link liegt an (x, y)?
+  // fuer laser.js und stift.js: unter(x, y), klicken(el, x, y), getippt(a, b): blieb der Zeiger von a bis b ein Tipp?
+  window.TafelLink = {unter, klicken, getippt: (a, b) => Math.hypot(b.clientX - a.clientX, b.clientY - a.clientY) <= TIPP_PX};
 }());

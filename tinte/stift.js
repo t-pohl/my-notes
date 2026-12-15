@@ -1,5 +1,6 @@
 /* --- Stift wie in Goodnotes: auf die Folien schreiben. Eine Zeichenflaeche liegt ueber dem Folienbereich (Reiter
-       und Werkzeuge bleiben bedienbar); solange der Stift an ist, faengt sie alle Klicks ab. Was geschrieben wurde,
+       und Werkzeuge bleiben bedienbar); solange der Stift an ist, faengt sie alles ab, nur ein kurzer Tipp auf etwas
+       Anklickbares darunter (Knopf, Link, Feld, Knoten einer Simulation ...) klickt es an (link.js). Was geschrieben wurde,
        bleibt je Folie stehen (auch beim Folienwechsel und mit Stift aus), bis es geloescht wird. Koordinaten relativ
        zum Rahmen der Folie (TafelFolien.basis, siehe rahmen()), damit die Schrift beim Vollbild/Groessenwechsel
        mitwandert. Jede fertige Aenderung meldet das Ereignis "tafel-schrift"; der Wirt merkt sich die Schrift dann
@@ -77,6 +78,7 @@
   const DICKEN = {stift: [3, 5, 9], radierer: [8, 18, 36], marker: [16, 36, 72]};
   const dicke = {stift: 1, radierer: 1, marker: 1};   // gewaehlte Stufe je Werkzeug (0 duenn, 1 mittel, 2 dick)
   let an = false, farbe = FARBEN[0][1], werkzeug = 'stift', strich = null, zeiger = null;
+  let wartet = null;                         // Stift auf Anklickbarem aufgesetzt (siehe pointerdown)
   let W = 1, H = 1;                          // Groesse der Zeichenflaechen = Folienbereich (px)
   let lasso = null;                          // {pfad: [[x, y] relativ], auswahl: Striche (null = wird noch gezogen), laenge}
   // Folien-Element -> Liste von Strichen {farbe, breite, pkte: [[x, y] relativ]}. Am Element, nicht an der Nummer:
@@ -837,8 +839,8 @@
         if (rf) { const pr = rf.call(el); if (pr && pr.catch) pr.catch(() => {}); }
       }
     }
-    an = neu; strich = null; zeiger = null; lasso = null; gerade = null; linie = null; geste = null; ruhig();
-    flaeche.classList.remove('verschiebbar');
+    an = neu; strich = null; zeiger = null; lasso = null; gerade = null; linie = null; geste = null; wartet = null; ruhig();
+    flaeche.classList.remove('verschiebbar', 'klickbar');
     flaeche.classList.toggle('aktiv', an);
     palette.hidden = !an;
     knopf.setAttribute('aria-pressed', String(an));
@@ -1231,6 +1233,10 @@
   const schreibt = e => e.pointerType !== 'touch';
   let stiftUnten = false;                                  // Pencil liegt auf (fuer Browser ohne Touch.touchType)
   let tipp = null;                                         // Finger liegt auf, solange eine Auswahl steht (Tipp = abwaehlen)
+  // Aufgesetzt auf etwas Anklickbarem (link.js; Finger erledigt link.js selbst): Erst wenn sich der Stift mehr als
+  // einen Tipp weit bewegt, beginnt der Strich (ab dem Aufsetzpunkt, mit jedem Werkzeug); hebt er vorher ab, klickt
+  // das Abheben es an. Eine Lasso-Auswahl liegt obenauf: Wer in ihr aufsetzt, verschiebt sie.
+  // wartet (oben): das pointerdown, solange es noch ein Klick werden kann
   flaeche.addEventListener('pointerdown', e => {
     if (!schreibt(e)) {                                    // Finger: Browser verschiebt/zoomt
       tipp = an && lasso && lasso.auswahl && !tipp ? {id: e.pointerId, x: e.clientX, y: e.clientY} : null;   // 2. Finger: kein Tipp
@@ -1240,6 +1246,13 @@
     e.preventDefault();
     if (e.pointerType === 'pen') stiftUnten = true;
     flaeche.setPointerCapture(e.pointerId);
+    flaeche.classList.remove('klickbar');
+    if (!(werkzeug === 'lasso' && getroffen(pos(e))) && window.TafelLink && TafelLink.unter(e.clientX, e.clientY)) {
+      wartet = e; return;
+    }
+    aufsetzen(e);
+  });
+  function aufsetzen(e) {                                  // der Strich (Lasso, Radierer, ...) beginnt bei e
     if (werkzeug === 'lasso') {
       const p = pos(e);
       if (getroffen(p)) { anfassen(p); return; }           // in der Auswahl: verschieben
@@ -1263,9 +1276,16 @@
     merken(striche().slice());
     striche().push(strich);
     weiter(strich, 0);
-  });
+  }
   flaeche.addEventListener('pointermove', e => {
     if (!schreibt(e)) return;
+    if (wartet && wartet.pointerId === e.pointerId) {      // auf Anklickbarem aufgesetzt: Klick oder doch ein Strich?
+      if (TafelLink.getippt(wartet, e)) return;
+      const e0 = wartet; wartet = null; aufsetzen(e0);
+    }
+    // Maus ohne Strich: ueber Anklickbarem zeigt der Zeiger, dass ein Klick durchgeht
+    if (an && e.pointerType === 'mouse' && !strich && !e.buttons && window.TafelLink)
+      flaeche.classList.toggle('klickbar', Boolean(TafelLink.unter(e.clientX, e.clientY)));
     if (an && werkzeug === 'radierer') { zeiger = pos(e); if (!strich) { malen('stift'); return; } }
     if (an && werkzeug === 'lasso' && !strich && lasso && lasso.auswahl && e.pointerType === 'mouse')
       flaeche.classList.toggle('verschiebbar', getroffen(pos(e)));   // Maus: Zeiger zeigt, wo man anfassen kann
@@ -1304,6 +1324,13 @@
       return;
     }
     if (e.pointerType === 'pen') stiftUnten = false;
+    if (wartet && wartet.pointerId === e.pointerId) {      // auf Anklickbarem nur getippt: anklicken
+      const el = e.type === 'pointerup' && TafelLink.getippt(wartet, e) && TafelLink.unter(e.clientX, e.clientY);
+      wartet = null;
+      if (el) TafelLink.klicken(el, e.clientX, e.clientY);
+      if (e.pointerType !== 'mouse' && zeiger) { zeiger = null; malen('stift'); }
+      return;
+    }
     if (strich && strich.lasso) {            // setzt man vor dem Startpunkt ab, schliesst sich das Lasso von selbst
       const p = lasso.pfad, R = rahmen(), getippt = p.every(([x, y]) => Math.hypot((x - p[0][0]) * R.w, (y - p[0][1]) * R.h) < 8);
       const b = getippt && bildBei(p[0]);
@@ -1337,7 +1364,8 @@
     if (verschoben) leisteSetzen();          // nach dem Verschieben wieder da
     if (e.pointerType !== 'mouse' && zeiger) { zeiger = null; malen('stift'); } };
   flaeche.addEventListener('pointerup', absetzen);
-  flaeche.addEventListener('pointerleave', e => { if (schreibt(e) && !strich) { zeiger = null; malen('stift'); } });
+  flaeche.addEventListener('pointerleave', e => {
+    if (schreibt(e) && !strich) { zeiger = null; flaeche.classList.remove('klickbar'); malen('stift'); } });
   flaeche.addEventListener('pointercancel', absetzen);
   flaeche.addEventListener('contextmenu', e => { if (an) e.preventDefault(); });
   ['selectstart', 'dragstart'].forEach(t => flaeche.addEventListener(t, e => { if (an) e.preventDefault(); }));
@@ -1387,7 +1415,7 @@
       if (feldOffen) feldZu(); else if (einfuegenBei) einfuegenZu(); else if (lasso) abwaehlen(); else schalten(false);
     }
   });
-  document.addEventListener('tafel-folie', () => { strich = null; lasso = null; linie = null; geste = null; einfuegenZu(); malen(); verlaufKnoepfe(); markieren(); });
+  document.addEventListener('tafel-folie', () => { strich = null; lasso = null; linie = null; geste = null; wartet = null; einfuegenZu(); malen(); verlaufKnoepfe(); markieren(); });
   new ResizeObserver(groesse).observe(bereich);
   markieren();
   verlaufKnoepfe();
