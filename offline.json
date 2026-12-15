@@ -1,5 +1,5 @@
 {
- "version": "85d4ba507e941e5f",
+ "version": "387d2756cd471f6e",
  "dateien": [
   {
    "url": "",
@@ -213,14 +213,14 @@
   },
   {
    "url": "tinte/stift.js",
-   "hash": "84ceaead52b394e1",
-   "bytes": 94178,
+   "hash": "f3f9b8411de8a56c",
+   "bytes": 96145,
    "art": "datei"
   },
   {
    "url": "tinte/tinte.css",
-   "hash": "fb1420225b2421e4",
-   "bytes": 22213,
+   "hash": "e2e35c515e3828bc",
+   "bytes": 22275,
    "art": "datei"
   },
   {

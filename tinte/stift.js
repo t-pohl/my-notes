@@ -475,8 +475,11 @@
      Striche sie haben. Sonst wie "Farbe ändern"; es ist immer hoechstens eines der beiden Felder offen. Der Muelleimer (auch Entf/Ruecktaste) loescht die ausgewaehlten Striche, ein Schritt
      fuers Rueckgaengigmachen; Auswahl und Leiste sind danach weg. Beim Verschieben ist die Leiste weg, danach wieder da.
      Duplizieren: Kopie DUPLIKAT_PX nach rechts unten, die Kopie ist dann ausgewaehlt. Ausschneiden (auch Strg/Cmd+X):
-     wie der Muelleimer, die Striche kommen aber in die Ablage (gilt im ganzen Tafelbild, auf jeder Folie; Neuladen
-     leert sie). Einfuegen: mit dem Lasso (Pencil/Maus) auf die Folie tippen, ohne dass etwas ausgewaehlt ist -> dort
+     wie der Muelleimer, die Striche kommen aber in die Ablage (gilt im ganzen Tafelbild, auf jeder Folie, in myNotes
+     auch in jedem anderen Dokument; Neuladen leert sie). Kopieren (auch Strg/Cmd+C): nur in die Ablage, die Auswahl
+     bleibt stehen, der Knopf zeigt kurz einen Haken - zum Uebertragen auf eine andere Seite oder in ein anderes Dokument.
+     Die Ablage haelt die Striche in cm (Kaestchen), nicht relativ zum Rahmen: auf einer Seite anderen Formats (quer/hoch,
+     anderes PDF) kommen sie unverzerrt und gleich gross in Kaestchen an. Einfuegen: mit dem Lasso (Pencil/Maus) auf die Folie tippen, ohne dass etwas ausgewaehlt ist -> dort
      erscheint "Einfügen"; ein Tipp darauf setzt die Ablage mittig an diese Stelle (im sichtbaren Teil der Folie),
      ausgewaehlt. Der naechste Tipp daneben oder Esc schliesst es. Strg/Cmd+V fuegt an der alten Stelle ein (und
      waehlt das Lasso). Jedes Einfuegen und Duplizieren ist ein Schritt fuers Rueckgaengigmachen.
@@ -484,6 +487,9 @@
      Hineingezoomt behalten Leiste und Feld ihre Groesse auf dem Bildschirm (scale 1/zoom, wie die Werkzeuge). */
   const HAKEN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" ' +
     'stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const KOPIEREN_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" ' +
+    'stroke-linecap="round" stroke-linejoin="round"><path d="M15.5 8.5V5.5a2 2 0 0 0-2-2h-8a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h3"/>' +
+    '<rect x="8.5" y="8.5" width="12" height="12" rx="2"/></g></svg>';
   const LEISTE = '<button type="button" class="auswahl-farbe" data-aktion="farbe" aria-haspopup="true" aria-expanded="false">' +
     '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 10.5 4 4 4-4" fill="none" stroke="currentColor" ' +
     'stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>' +
@@ -494,6 +500,8 @@
     '<button type="button" class="auswahl-ausschneiden" data-aktion="ausschneiden" title="Ausschneiden (Strg+X)" aria-label="Ausschneiden">' +
     '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">' +
     '<circle cx="6" cy="6" r="2.8"/><circle cx="6" cy="18" r="2.8"/><path d="M8.2 7.7 20 17M8.2 16.3 20 7M13.4 12h0"/></g></svg></button>' +
+    '<button type="button" class="auswahl-kopieren" data-aktion="kopieren" title="Kopieren (Strg+C)" aria-label="Kopieren">' +
+    KOPIEREN_SVG + '</button>' +
     '<button type="button" class="auswahl-duplizieren" data-aktion="duplizieren" title="Duplizieren" aria-label="Duplizieren">' +
     '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
     '<path d="M15.5 8.5V5.5a2 2 0 0 0-2-2h-8a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h3"/><rect x="8.5" y="8.5" width="12" height="12" rx="2"/>' +
@@ -518,7 +526,7 @@
     hidden: true, textContent: 'Einfügen'});
   bereich.append(leiste, farbFeld, dickeFeld, einfuegenKnopf);
   const DUPLIKAT_PX = 24;                    // Versatz der Kopie beim Duplizieren (px der Folie)
-  let ablage = null;                         // ausgeschnitten: {striche, pfad (Lasso), box [x0, y0, x1, y1]} relativ
+  let ablage = null;                         // ausgeschnitten/kopiert: {striche, pfad (Lasso), box [x0, y0, x1, y1]} in cm
   let einfuegenBei = null;                   // Stelle (relativ zum Rahmen), an der "Einfügen" steht
   let einfuegenWeg = null;                   // der pointerdown, der "Einfügen" gerade geschlossen hat
   const farbKnopf = leiste.querySelector('.auswahl-farbe'), dickeKnopf = leiste.querySelector('.auswahl-dicke');
@@ -530,7 +538,8 @@
     return .299 * (n >> 16) + .587 * ((n >> 8) & 255) + .114 * (n & 255) > 170;
   }
   const klappen = name => () => (feldOffen === name ? feldZu() : feldAuf(name));
-  const AKTIONEN = {farbe: klappen('farbe'), dicke: klappen('dicke'), ausschneiden, duplizieren, loeschen: auswahlLoeschen};
+  const AKTIONEN = {farbe: klappen('farbe'), dicke: klappen('dicke'), ausschneiden, kopieren, duplizieren,
+    loeschen: auswahlLoeschen};
   einfuegenKnopf.addEventListener('click', () => { if (einfuegenBei) einfuegen(einfuegenBei); });
   leiste.addEventListener('click', e => {
     const b = e.target.closest('[data-aktion]');
@@ -593,14 +602,29 @@
   }
   const verschoben = (liste, dx, dy) => liste.map(s => ({...s, pkte: s.pkte.map(([x, y]) => [x + dx, y + dy])}));
   const pfadVerschoben = (pfad, dx, dy) => pfad.map(([x, y]) => [x + dx, y + dy]);
+  // relativ zum Rahmen R <-> cm (Kaestchen); breite ist relativ zur Rahmenbreite
+  function skaliert(liste, pfad, fx, fy) {
+    const p = ([x, y]) => [x * fx, y * fy];
+    return {striche: liste.map(s => ({...s, breite: s.breite * fx, pkte: s.pkte.map(p)})), pfad: pfad.map(p)};
+  }
+  function inAblage() {                      // die Auswahl (Kopien in cm) in die Ablage
+    const R = rahmen(), fx = R.w / R.cm, fy = R.h / R.cm, [x0, y0, x1, y1] = auswahlBox(lasso.auswahl);
+    ablage = {...skaliert(lasso.auswahl, lasso.pfad, fx, fy), box: [x0 * fx, y0 * fy, x1 * fx, y1 * fy]};
+  }
   function ausschneiden() {
     if (!lasso || !lasso.auswahl) return;
-    const box = [Infinity, Infinity, -Infinity, -Infinity];
-    lasso.auswahl.forEach(s => s.pkte.forEach(([x, y]) => {
-      box[0] = Math.min(box[0], x); box[1] = Math.min(box[1], y); box[2] = Math.max(box[2], x); box[3] = Math.max(box[3], y);
-    }));
-    ablage = {striche: lasso.auswahl.slice(), pfad: lasso.pfad.slice(), box};
+    inAblage();
     auswahlLoeschen();
+  }
+  const kopierenKnopf = leiste.querySelector('.auswahl-kopieren');
+  let kopiertTimer = null;
+  function kopieren() {                      // nur in die Ablage; Auswahl und Leiste bleiben, kurz ein Haken
+    if (!lasso || !lasso.auswahl) return;
+    inAblage();
+    feldZu();
+    clearTimeout(kopiertTimer);
+    kopierenKnopf.innerHTML = HAKEN; kopierenKnopf.classList.add('kopiert');
+    kopiertTimer = setTimeout(() => { kopierenKnopf.innerHTML = KOPIEREN_SVG; kopierenKnopf.classList.remove('kopiert'); }, 1200);
   }
   function hinzu(neu, pfad) {                // neue Striche obenauf, ausgewaehlt; ein Schritt fuers Rueckgaengigmachen
     const vorher = striche();
@@ -618,14 +642,15 @@
   }
   function einfuegen(ziel) {                 // ziel: Mitte der Ablage dorthin (relativ zum Rahmen); ohne: alte Stelle
     if (!ablage) return;
-    const [x0, y0, x1, y1] = ablage.box, R = rahmen();
+    const R = rahmen(), gx = R.cm / R.w, gy = R.cm / R.h, a = skaliert(ablage.striche, ablage.pfad, gx, gy);
+    const [x0, y0, x1, y1] = [ablage.box[0] * gx, ablage.box[1] * gy, ablage.box[2] * gx, ablage.box[3] * gy];
     let dx = ziel ? ziel[0] - (x0 + x1) / 2 : 0, dy = ziel ? ziel[1] - (y0 + y1) / 2 : 0;
     if (ziel) {                              // im Folienbereich halten (wenn es hineinpasst); relativ zum Rahmen:
       const l = -R.x0 / R.w, o = -R.y0 / R.h, b = W / R.w, h = H / R.h;   // links, oben, Breite, Hoehe
       if (x1 - x0 <= b) dx = Math.max(l - x0, Math.min(l + b - x1, dx));
       if (y1 - y0 <= h) dy = Math.max(o - y0, Math.min(o + h - y1, dy));
     }
-    hinzu(verschoben(ablage.striche, dx, dy), pfadVerschoben(ablage.pfad, dx, dy));
+    hinzu(verschoben(a.striche, dx, dy), pfadVerschoben(a.pfad, dx, dy));
   }
   function einfuegenZeigen(p) { einfuegenBei = p; einfuegenSetzen(); }
   function einfuegenZu() { einfuegenBei = null; einfuegenKnopf.hidden = true; }
@@ -1351,6 +1376,7 @@
       const k = e.key.toLowerCase();       // Strg/Cmd+Z, Strg/Cmd+Umschalt+Z, Strg+Y
       if (k === 'z' || k === 'y') { e.preventDefault(); (k === 'y' || e.shiftKey ? wiederholen : rueckgaengig)(); return; }
       if (k === 'x' && lasso && lasso.auswahl) { e.preventDefault(); ausschneiden(); return; }
+      if (k === 'c' && lasso && lasso.auswahl) { e.preventDefault(); kopieren(); return; }
       if (k === 'v' && ablage) { e.preventDefault(); einfuegen(); return; }
     }
     if (e.ctrlKey || e.altKey || e.metaKey || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
