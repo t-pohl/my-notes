@@ -133,7 +133,7 @@
     e.preventDefault();
     if (e.pointerType === 'pen') stiftUnten = true;
     flaeche.setPointerCapture(e.pointerId);
-    klick = e.button === 0 && window.TafelLink && TafelLink.unter(e.clientX, e.clientY) ? e : null;
+    klick = e.button === 0 && window.TafelLink && TafelLink.unter(e.clientX, e.clientY, false) ? e : null;
     punkt = pos(e); const blatt = blattUnter(e);
     strich = {pkte: [inhalt(punkt, blatt)], blatt}; striche.push(strich); starten();
   });
@@ -148,7 +148,7 @@
     if (!zeigt(e)) return;
     if (e.pointerType === 'pen') stiftUnten = false;
     const k = klick && klick.pointerId === e.pointerId && e.type === 'pointerup' && TafelLink.getippt(klick, e)
-      && TafelLink.unter(e.clientX, e.clientY);
+      && TafelLink.unter(e.clientX, e.clientY, false);
     klick = null;
     if (k) { striche = striche.filter(s => s !== strich); TafelLink.klicken(k, e.clientX, e.clientY); }
     if (strich) { letztesEnde = performance.now(); strich = null; }

@@ -12,23 +12,28 @@
        Pencil und Maus (laser.js, stift.js): Setzt der Stift auf etwas Anklickbarem auf, wartet er, bis er sich mehr
        als TIPP_PX bewegt (dann schreibt er ab dem Aufsetzpunkt); hebt er vorher ab, ist es ein Klick (pointerup:
        ebenfalls Nutzergeste). Der Laser zeigt sofort und klickt beim Abheben, wenn er sich nicht bewegt hat.
+       Textfelder (Code-Editor der Python-Folien, SQL-Eingabe, Eingabefelder) nur per Finger (Nutzerwahl 15.12.2026):
+       Pencil und Maus setzen dort Punkte, radieren und kreisen ein wie frueher (unter(x, y, false)); sonst waere
+       auf einer Folie, die fast ganz Editor ist, jeder Punkt ein Klick und auf dem iPad ginge die Tastatur auf.
        Das Angeklickte leuchtet kurz auf (tinte.css, .tafel-link-tipp). --- */
 (function () {
   'use strict';
   const FLAECHEN = '.stift-flaeche, .laser-flaeche';
   const KLICKBAR = 'a[href], button, [role=tab], [role=button], [role=link], [role=checkbox], [role=radio], input, ' +
     'select, textarea, label, summary, [data-tafel-link], [contenteditable=""], [contenteditable=true]';
-  const FELD = 'select, textarea, [contenteditable=""], [contenteditable=true], input:not([type=button], [type=submit], ' +
-    '[type=reset], [type=checkbox], [type=radio], [type=file], [type=color], [type=image])';
+  const TEXTFELD = 'textarea, [contenteditable=""], [contenteditable=true], input:not([type=button], [type=submit], ' +
+    '[type=reset], [type=checkbox], [type=radio], [type=file], [type=color], [type=image], [type=range])';
+  const FELD = `select, ${TEXTFELD}`;                    // bekommt beim Anklicken den Fokus statt eines click
   const TIPP_PX = 10, TIPP_MS = 600, LEUCHTEN_MS = 400, DOPPEL_MS = 500;
   let tipp = null, letzter = null;
 
-  // Oberstes Element unter dem Punkt ausser den Flaechen von Stift und Laser - ist es anklickbar? -> Element oder null
-  function unter(x, y) {
+  // Oberstes Element unter dem Punkt ausser den Flaechen von Stift und Laser - ist es anklickbar? -> Element oder null.
+  // textfelder false (Pencil und Maus): ein Textfeld zaehlt nicht als anklickbar
+  function unter(x, y, textfelder = true) {
     for (const el of document.elementsFromPoint(x, y)) {
       if (el.matches(FLAECHEN)) continue;
       const k = el.closest(KLICKBAR);
-      if (k) return k.matches(':disabled') ? null : k;
+      if (k) return k.matches(':disabled') || (!textfelder && k.matches(TEXTFELD)) ? null : k;
       return getComputedStyle(el).cursor === 'pointer' ? el : null;
     }
     return null;
@@ -77,6 +82,7 @@
   }, {passive: false});
   document.addEventListener('touchcancel', () => { tipp = null; });
 
-  // fuer laser.js und stift.js: unter(x, y), klicken(el, x, y), getippt(a, b): blieb der Zeiger von a bis b ein Tipp?
+  // fuer laser.js und stift.js: unter(x, y, textfelder), klicken(el, x, y), getippt(a, b): blieb der Zeiger von a bis
+  // b ein Tipp?
   window.TafelLink = {unter, klicken, getippt: (a, b) => Math.hypot(b.clientX - a.clientX, b.clientY - a.clientY) <= TIPP_PX};
 }());

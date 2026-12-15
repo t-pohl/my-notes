@@ -1247,7 +1247,7 @@
     if (e.pointerType === 'pen') stiftUnten = true;
     flaeche.setPointerCapture(e.pointerId);
     flaeche.classList.remove('klickbar');
-    if (!(werkzeug === 'lasso' && getroffen(pos(e))) && window.TafelLink && TafelLink.unter(e.clientX, e.clientY)) {
+    if (!(werkzeug === 'lasso' && getroffen(pos(e))) && window.TafelLink && TafelLink.unter(e.clientX, e.clientY, false)) {
       wartet = e; return;
     }
     aufsetzen(e);
@@ -1285,7 +1285,7 @@
     }
     // Maus ohne Strich: ueber Anklickbarem zeigt der Zeiger, dass ein Klick durchgeht
     if (an && e.pointerType === 'mouse' && !strich && !e.buttons && window.TafelLink)
-      flaeche.classList.toggle('klickbar', Boolean(TafelLink.unter(e.clientX, e.clientY)));
+      flaeche.classList.toggle('klickbar', Boolean(TafelLink.unter(e.clientX, e.clientY, false)));
     if (an && werkzeug === 'radierer') { zeiger = pos(e); if (!strich) { malen('stift'); return; } }
     if (an && werkzeug === 'lasso' && !strich && lasso && lasso.auswahl && e.pointerType === 'mouse')
       flaeche.classList.toggle('verschiebbar', getroffen(pos(e)));   // Maus: Zeiger zeigt, wo man anfassen kann
@@ -1325,7 +1325,7 @@
     }
     if (e.pointerType === 'pen') stiftUnten = false;
     if (wartet && wartet.pointerId === e.pointerId) {      // auf Anklickbarem nur getippt: anklicken
-      const el = e.type === 'pointerup' && TafelLink.getippt(wartet, e) && TafelLink.unter(e.clientX, e.clientY);
+      const el = e.type === 'pointerup' && TafelLink.getippt(wartet, e) && TafelLink.unter(e.clientX, e.clientY, false);
       wartet = null;
       if (el) TafelLink.klicken(el, e.clientX, e.clientY);
       if (e.pointerType !== 'mouse' && zeiger) { zeiger = null; malen('stift'); }
