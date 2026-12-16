@@ -40,7 +40,8 @@
 @media (hover: hover) { .folien-reiter button[role=tab]:hover { background: rgba(255,255,255,.22); color: #fff; } }
 .folien-reiter button[role=tab][aria-selected=true] { background: #f7f8fa; color: #0f3d4a; }
 .folien-kopf button:focus-visible { outline: 3px solid #4fe0dc; outline-offset: -3px; }
-.folien-werkzeuge { flex: none; display: flex; align-items: center; gap: .2rem; padding-bottom: .4rem; position: relative; }
+.folien-werkzeuge { flex: none; display: flex; align-items: center; gap: .2rem; padding-bottom: .4rem; position: relative;
+  transform-origin: 0 0; }   /* stift.js laesst sie nach dem Zoomen per transform an ihren Platz gleiten */
 .folien-werkzeuge button { border: 0; background: transparent; color: #d7e6ea; cursor: pointer; font-size: 1.4rem;
   line-height: 1; padding: .3rem .55rem; border-radius: 8px; display: inline-flex; align-items: center; }
 @media (hover: hover) { .folien-werkzeuge button:hover { color: #fff; background: rgba(255,255,255,.12); } }
@@ -101,9 +102,8 @@ body.laser-an .folien-werkzeuge .folien-neu { position: relative; z-index: 3001;
   -webkit-touch-callout: none; }
 /* Hineingezoomt: Werkzeuge (Stift samt Leiste, Laser, Vollbild) schweben im sichtbaren Ausschnitt (Position/Massstab
    setzt stift.js), auch ueber der Laser-Flaeche */
-.folien-werkzeuge.schwebt { position: fixed; left: 0; top: 0; z-index: 3002; transform-origin: 0 0; background: #0f3d4a;
-  border-radius: 10px; padding: .3rem; box-shadow: 0 6px 18px rgba(15, 61, 74, .35);
-  transition: transform .12s linear; will-change: transform; }   /* gleitet beim Zoomen nach (stift.js: Safari meldet ihn zu spaet) */
+.folien-werkzeuge.schwebt { position: fixed; left: 0; top: 0; z-index: 3002; background: #0f3d4a; border-radius: 10px;
+  padding: .3rem; box-shadow: 0 6px 18px rgba(15, 61, 74, .35); }
 .stift-flaeche.aktiv.radiert { cursor: cell; }
 .stift-flaeche.aktiv.klickbar { cursor: pointer; }   /* Maus ueber Anklickbarem: ein Klick geht durch (link.js) */
 .stift-flaeche.aktiv.lasso.verschiebbar { cursor: move; }

@@ -912,7 +912,7 @@
     knopf.closest('.stift-gruppe').classList.toggle('offen', an);
     document.querySelector('.folien-kopf').classList.toggle('stift-an', an);   // Leiste ersetzt die Reiter
     document.body.classList.toggle('stift-an', an);                             // Seitenenden auf Blaettern (TafelExport)
-    if (vv) schweben();
+    if (vv) { schweben(); werkzeugeSetzen(true); }
     if (an) groesse(); else malen();
     return vorher;
   }
@@ -1454,26 +1454,57 @@
 
   // Hineingezoomt (Pinch-Zoom): Die Werkzeuge (Stift samt Leiste, Laser, Vollbild) schweben oben rechts im sichtbaren
   // Ausschnitt und behalten ihre normale Groesse, damit man Stift, Farbe, Radierer und Laser auch beim Zoomen erreicht.
-  /* Sie gleiten an ihre neue Stelle (CSS-Uebergang auf transform, den Safari ohne die Seite abspielt), statt bei jedem
-     Ereignis hinzuspringen: Aus dem Zittern wird ein gleichmaessiges Nachziehen.
-     Bisher schiefgegangen: (1) Bei jedem resize/scroll des visualViewport neu gesetzt (left/top). Safari zoomt in einem
-     eigenen Prozess und zeigt das gezoomte Bild, bevor die Seite davon erfaehrt; die neue Lage kam ein Bild oder mehr
-     zu spaet an, passend zu einem aelteren Zoom, und mal mehr, mal weniger: Die Leiste zitterte beim Zoomen
-     (Bildschirmaufnahme vom iPad: bis 16 px je Bild, Breite schwankte um 8 %). Mitlaufen ohne Verzug kann eine Seite
-     nicht. (2) Beim Zoomen und Verschieben ausgeblendet und danach wieder eingeblendet: kein Zittern, aber das Blinken
-     bei jeder Geste war auf dem iPad unruhig. */
-  const gruppe = knopf.closest('.folien-werkzeuge');
-  let aufloesungTimer = null, letzterZoom = 1;
-  function schweben() {
-    const z = zoom(), gross = z > 1.05, neu = gross && !gruppe.classList.contains('schwebt');
-    gruppe.classList.toggle('schwebt', gross);
-    if (!gross) gruppe.style.transform = '';
-    else {
-      const k = 1 / z, x = vv.offsetLeft + vv.width - gruppe.offsetWidth * k - 10 * k, y = vv.offsetTop + 10 * k;
-      if (neu) gruppe.style.transition = 'none';     // gerade hineingezoomt: gleich an die Stelle, nicht aus der Ecke
-      gruppe.style.transform = `translate(${x}px, ${y}px) scale(${k})`;
-      if (neu) { void gruppe.offsetWidth; gruppe.style.transition = ''; }
+  /* Waehrend einer Geste (Finger auf dem Glas, Ausschnitt in Bewegung) fasst die Seite sie nicht an: Safari fuehrt sie
+     dann selbst mit wie die Seite (in der Kopfzeile oder position: fixed), fluessig und ohne Zittern; sie zoomt dabei mit.
+     Erst wenn kein Finger mehr zoomt und der Ausschnitt RUHE_MS still steht, gleiten sie in GLEITEN_MS an ihre Stelle
+     (von da, wo sie gerade zu sehen sind: FLIP, auch zwischen Kopfzeile und Schweben).
+     Bisher schiefgegangen: Safari zoomt in einem eigenen Prozess und zeigt das gezoomte Bild, bevor die Seite davon
+     erfaehrt; jede Lage, die die Seite waehrend der Geste setzt, kommt ein Bild oder mehr zu spaet und passt zu einem
+     aelteren Zoom. (1) Bei jedem resize/scroll des visualViewport neu gesetzt: Die Leiste zitterte (Bildschirmaufnahme
+     vom iPad: bis 16 px je Bild, Breite schwankte um 8 %). (2) Waehrend der Geste ausgeblendet: kein Zittern, aber das
+     Blinken bei jeder Geste war unruhig. (3) Bei jedem Ereignis per CSS-Uebergang auf transform hingleiten lassen:
+     noch staerkeres Zittern (Uebergang und Safaris Nachfuehren arbeiten gegeneinander, bis 50 px je Bild). */
+  const gruppe = knopf.closest('.folien-werkzeuge'), RUHE_MS = 150, GLEITEN_MS = 220;
+  let aufloesungTimer = null, letzterZoom = 1, zweiFinger = false, ruheTimer = null, offen = false;
+  function werkzeugeZiel() {                 // Klasse schwebt und transform, wo sie hingehoeren
+    const z = zoom();
+    if (z <= 1.05) return {schwebt: false, transform: ''};
+    const k = 1 / z, schwebte = gruppe.classList.contains('schwebt');
+    if (!schwebte) gruppe.classList.add('schwebt');      // Breite in der schwebenden Form messen
+    const w = gruppe.offsetWidth;
+    if (!schwebte) gruppe.classList.remove('schwebt');
+    return {schwebt: true, transform: `translate(${vv.offsetLeft + vv.width - w * k - 10 * k}px, ${vv.offsetTop + 10 * k}px) scale(${k})`};
+  }
+  function werkzeugeSetzen(sofort) {        // sofort: ohne Gleiten (Stift an/aus aendert die Breite)
+    clearTimeout(ruheTimer); ruheTimer = null;
+    if (zweiFinger && !sofort) return;       // offen bleibt: beim Abheben der Finger
+    offen = false;
+    const ziel = werkzeugeZiel();
+    if (sofort) {
+      gruppe.style.transition = 'none';
+      gruppe.classList.toggle('schwebt', ziel.schwebt);
+      gruppe.style.transform = ziel.transform;
+      return;
     }
+    if (ziel.schwebt === gruppe.classList.contains('schwebt') && ziel.transform === gruppe.style.transform) return;
+    const vorher = gruppe.getBoundingClientRect();
+    gruppe.style.transition = 'none';
+    gruppe.classList.toggle('schwebt', ziel.schwebt);
+    gruppe.style.transform = '';
+    const basis = gruppe.getBoundingClientRect();        // ohne transform: die Lage, zu der transform rechnet
+    // So, wie sie gerade zu sehen ist: rechts oben buendig (in der Kopfzeile ist die Gruppe mit Stift breiter als die
+    // Knoepfe, die rechts sitzen), Massstab aus der Hoehe
+    const m = vorher.height / (basis.height || 1);
+    gruppe.style.transform = `translate(${vorher.right - basis.width * m - basis.left}px, ${vorher.top - basis.top}px) scale(${m})`;
+    void gruppe.offsetWidth;
+    gruppe.style.transition = `transform ${GLEITEN_MS}ms ease-out`;
+    gruppe.style.transform = ziel.transform;
+    setTimeout(() => { if (gruppe.style.transform === ziel.transform) gruppe.style.transition = ''; }, GLEITEN_MS + 50);
+  }
+  function werkzeugeSpaeter() { offen = true; clearTimeout(ruheTimer); ruheTimer = setTimeout(() => werkzeugeSetzen(), RUHE_MS); }
+  function schweben() {
+    const z = zoom();
+    werkzeugeSpaeter();
     linealMalen();                           // das Band bleibt auf dem Bildschirm gleich dick
     leisteSetzen();                          // Auswahl-Leiste ebenso
     if (Math.abs(z - letzterZoom) > .2 || (z === 1) !== (letzterZoom === 1)) {   // schaerfer zeichnen, wenn fertig gezoomt
@@ -1482,6 +1513,12 @@
     }
   }
   if (vv) { vv.addEventListener('resize', schweben); vv.addEventListener('scroll', schweben); }
+  // Zwei Finger auf dem Glas: die Geste laeuft weiter, auch wenn sie kurz still halten
+  const finger = e => {
+    zweiFinger = e.touches.length >= 2;
+    if (!zweiFinger && offen) werkzeugeSpaeter();
+  };
+  ['touchstart', 'touchend', 'touchcancel'].forEach(t => document.addEventListener(t, finger, {capture: true, passive: true}));
   window.TafelStift.zoom = zoom;
 
   knopf.addEventListener('click', () => schalten(!an));
