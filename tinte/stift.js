@@ -1454,33 +1454,26 @@
 
   // Hineingezoomt (Pinch-Zoom): Die Werkzeuge (Stift samt Leiste, Laser, Vollbild) schweben oben rechts im sichtbaren
   // Ausschnitt und behalten ihre normale Groesse, damit man Stift, Farbe, Radierer und Laser auch beim Zoomen erreicht.
-  /* Waehrend des Zoomens und Verschiebens sind sie ausgeblendet (.zoomt) und werden erst gesetzt, wenn kein Finger mehr
-     zoomt und der Ausschnitt RUHE_MS still steht.
-     Bisher schiefgegangen: Sie wurden bei jedem resize/scroll des visualViewport neu gesetzt. Safari zoomt in einem
+  /* Sie gleiten an ihre neue Stelle (CSS-Uebergang auf transform, den Safari ohne die Seite abspielt), statt bei jedem
+     Ereignis hinzuspringen: Aus dem Zittern wird ein gleichmaessiges Nachziehen.
+     Bisher schiefgegangen: (1) Bei jedem resize/scroll des visualViewport neu gesetzt (left/top). Safari zoomt in einem
      eigenen Prozess und zeigt das gezoomte Bild, bevor die Seite davon erfaehrt; die neue Lage kam ein Bild oder mehr
-     zu spaet an, passend zu einem aelteren Zoom: Die Leiste zitterte beim Zoomen (Bildschirmaufnahme vom iPad: bis
-     16 px je Bild, Breite schwankte um 8 %), danach stand sie still. Mitlaufen ohne Verzug kann eine Seite nicht. */
-  const gruppe = knopf.closest('.folien-werkzeuge'), RUHE_MS = 150;
-  let aufloesungTimer = null, letzterZoom = 1, zweiFinger = false, ruheTimer = null;
-  function werkzeugeSetzen() {
-    clearTimeout(ruheTimer); ruheTimer = null;
-    if (zweiFinger || !gruppe.classList.contains('schwebt')) return;
-    const k = 1 / zoom();
-    gruppe.style.transform = `scale(${k})`;
-    gruppe.style.left = (vv.offsetLeft + vv.width - gruppe.offsetWidth * k - 10 * k) + 'px';
-    gruppe.style.top = (vv.offsetTop + 10 * k) + 'px';
-    gruppe.classList.remove('zoomt');
-  }
-  function werkzeugeSpaeter() { clearTimeout(ruheTimer); ruheTimer = setTimeout(werkzeugeSetzen, RUHE_MS); }
+     zu spaet an, passend zu einem aelteren Zoom, und mal mehr, mal weniger: Die Leiste zitterte beim Zoomen
+     (Bildschirmaufnahme vom iPad: bis 16 px je Bild, Breite schwankte um 8 %). Mitlaufen ohne Verzug kann eine Seite
+     nicht. (2) Beim Zoomen und Verschieben ausgeblendet und danach wieder eingeblendet: kein Zittern, aber das Blinken
+     bei jeder Geste war auf dem iPad unruhig. */
+  const gruppe = knopf.closest('.folien-werkzeuge');
+  let aufloesungTimer = null, letzterZoom = 1;
   function schweben() {
-    const z = zoom(), gross = z > 1.05;
+    const z = zoom(), gross = z > 1.05, neu = gross && !gruppe.classList.contains('schwebt');
     gruppe.classList.toggle('schwebt', gross);
-    if (!gross) {
-      clearTimeout(ruheTimer); ruheTimer = null;
-      gruppe.classList.remove('zoomt');
-      gruppe.style.left = gruppe.style.top = gruppe.style.transform = '';
+    if (!gross) gruppe.style.transform = '';
+    else {
+      const k = 1 / z, x = vv.offsetLeft + vv.width - gruppe.offsetWidth * k - 10 * k, y = vv.offsetTop + 10 * k;
+      if (neu) gruppe.style.transition = 'none';     // gerade hineingezoomt: gleich an die Stelle, nicht aus der Ecke
+      gruppe.style.transform = `translate(${x}px, ${y}px) scale(${k})`;
+      if (neu) { void gruppe.offsetWidth; gruppe.style.transition = ''; }
     }
-    else { gruppe.classList.add('zoomt'); werkzeugeSpaeter(); }
     linealMalen();                           // das Band bleibt auf dem Bildschirm gleich dick
     leisteSetzen();                          // Auswahl-Leiste ebenso
     if (Math.abs(z - letzterZoom) > .2 || (z === 1) !== (letzterZoom === 1)) {   // schaerfer zeichnen, wenn fertig gezoomt
@@ -1489,12 +1482,6 @@
     }
   }
   if (vv) { vv.addEventListener('resize', schweben); vv.addEventListener('scroll', schweben); }
-  // Zwei Finger auf dem Glas: weiter ausgeblendet, auch wenn sie kurz still halten (sonst blinkte die Leiste)
-  const finger = e => {
-    zweiFinger = e.touches.length >= 2;
-    if (!zweiFinger && gruppe.classList.contains('zoomt')) werkzeugeSpaeter();
-  };
-  ['touchstart', 'touchend', 'touchcancel'].forEach(t => document.addEventListener(t, finger, {capture: true, passive: true}));
   window.TafelStift.zoom = zoom;
 
   knopf.addEventListener('click', () => schalten(!an));
