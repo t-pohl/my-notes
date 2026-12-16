@@ -82,6 +82,44 @@
   }, {passive: false});
   document.addEventListener('touchcancel', () => { tipp = null; });
 
+  /* Fokus weg beim Tippen daneben: Hat ein Textfeld den Fokus (Code-Editor, SQL, Eingabezeile), zeigt das iPad eine
+     Leiste dazu - mit Hardware-Tastatur schwebt sie unten ueber der Seite (Kurzbefehle B I U, Sprache, Diktat) und
+     verdeckt etwa die Abspiel-Knoepfe der Turtle. Sie bleibt, bis das Feld den Fokus verliert; ein Tipp auf
+     Nicht-Anklickbares (Buehne, Aufgabentext, Flaechen von Stift und Laser, Lineal) nimmt ihn ihm auf dem iPad aber
+     nicht. Darum hier: Landet ein Tipp neben dem Feld auf nichts Anklickbarem, verliert es den Fokus (wie am Rechner).
+     Finger: erst beim Abheben und nur bei einem Tipp (wer wischt, scrollt nur). Pencil und Maus: gleich beim Aufsetzen,
+     auch ueber einem Textfeld (dort schreiben sie, s. o.). Knoepfe, Links, Reiter behalten den Fokus im Feld
+     (Ausfuehren, Leiste des Editors), ein anderes Feld nimmt ihn sich selbst. */
+  const fokusFeld = () => {
+    const f = document.activeElement;
+    return f instanceof HTMLElement && f.matches(TEXTFELD) ? f : null;
+  };
+  function daneben(e) {                                  // liegt der Zeiger auf nichts Anklickbarem neben dem Feld?
+    const feld = fokusFeld();
+    if (!feld) return null;
+    const ueberFlaeche = e.target instanceof Element && e.target.matches(FLAECHEN);
+    const el = unter(e.clientX, e.clientY, e.pointerType === 'touch' || !ueberFlaeche);
+    return el ? null : feld;
+  }
+  let fingerTipp = null;
+  window.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'touch') {
+      fingerTipp = e.isPrimary && fokusFeld() ? {id: e.pointerId, clientX: e.clientX, clientY: e.clientY, zeit: e.timeStamp} : null;
+      return;
+    }
+    const feld = daneben(e);
+    if (feld) feld.blur();
+  }, true);
+  window.addEventListener('pointerup', e => {
+    const t = fingerTipp;
+    if (!t || t.id !== e.pointerId) return;
+    fingerTipp = null;
+    if (e.timeStamp - t.zeit > TIPP_MS || Math.hypot(e.clientX - t.clientX, e.clientY - t.clientY) > TIPP_PX) return;
+    const feld = daneben(e);
+    if (feld) feld.blur();
+  }, true);
+  window.addEventListener('pointercancel', e => { if (fingerTipp && fingerTipp.id === e.pointerId) fingerTipp = null; }, true);
+
   // fuer laser.js und stift.js: unter(x, y, textfelder), klicken(el, x, y), getippt(a, b): blieb der Zeiger von a bis
   // b ein Tipp?
   window.TafelLink = {unter, klicken, getippt: (a, b) => Math.hypot(b.clientX - a.clientX, b.clientY - a.clientY) <= TIPP_PX};
