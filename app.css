@@ -139,11 +139,12 @@ html { -webkit-tap-highlight-color: transparent; }
 .dok-kachel.gefaerbt .dok-vorschau { border-bottom: 4px solid var(--farbe); }
 .dok-kachel.gefaerbt .dok-text { flex: 1; background: var(--farbe-hell); }
 .dok-kachel.gefaerbt .feld-kachel-text { color: #475569; }
-.kachel-menue-knopf { position: absolute; top: .5rem; right: .5rem; width: 2.2rem; height: 2.2rem; border: 0; border-radius: 50%;
-  background: rgba(255, 255, 255, .85); color: #1e3348; font: 700 1.2rem/1 inherit; cursor: pointer; z-index: 2;
+.kachel-menue-knopf { position: absolute; top: .5rem; right: .5rem; width: 2.75rem; height: 2.75rem; border: 0; border-radius: 50%;
+  background: rgba(255, 255, 255, .85); color: #1e3348; font-family: inherit; font-weight: 700; font-size: 1.9rem;
+  line-height: 1; cursor: pointer; z-index: 2;
   box-shadow: 0 1px 3px rgba(15, 23, 42, .25); }
 @media (hover: hover) { .kachel-menue-knopf:hover { background: #fff; } }
-.kachel-menue { position: absolute; top: 3rem; right: .5rem; z-index: 5; display: flex; flex-direction: column; min-width: 12rem;
+.kachel-menue { position: absolute; top: 3.5rem; right: .5rem; z-index: 5; display: flex; flex-direction: column; min-width: 12rem;
   background: #fff; border-radius: 12px; padding: .3rem; box-shadow: 0 10px 30px rgba(15, 23, 42, .3); }
 .kachel-menue[hidden] { display: none; }
 .kachel-menue button { border: 0; background: transparent; text-align: left; font: 600 .95rem/1.2 inherit; font-family: inherit;
@@ -195,7 +196,7 @@ html { -webkit-tap-highlight-color: transparent; }
 .kacheln.liste .dok-kachel .feld-kachel-text { font-size: .85rem; }
 .kacheln.liste .kachel-menue-knopf { top: 50%; transform: translateY(-50%); background: transparent; box-shadow: none; }
 @media (hover: hover) { .kacheln.liste .kachel-menue-knopf:hover { background: #e2e8f0; } }
-.kacheln.liste .kachel-menue { top: calc(50% + 1.4rem); }
+.kacheln.liste .kachel-menue { top: calc(50% + 1.6rem); }
 /* Auswahl in der Liste: Kreis mittig rechts; gewaehlte Zeile getoent mit Rahmen innen, beides an der Zeile selbst
    (die Zeile ist durch den Filter eine eigene Ebene und deckte einen Rahmen der Huelle zu) */
 .mehrfach-an .kacheln.liste .kachel-huelle::after { top: 50%; right: .75rem; transform: translateY(-50%);
