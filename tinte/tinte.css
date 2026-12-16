@@ -102,7 +102,9 @@ body.laser-an .folien-werkzeuge .folien-neu { position: relative; z-index: 3001;
 /* Hineingezoomt: Werkzeuge (Stift samt Leiste, Laser, Vollbild) schweben im sichtbaren Ausschnitt (Position/Massstab
    setzt stift.js), auch ueber der Laser-Flaeche */
 .folien-werkzeuge.schwebt { position: fixed; z-index: 3002; transform-origin: 0 0; background: #0f3d4a; border-radius: 10px;
-  padding: .3rem; box-shadow: 0 6px 18px rgba(15, 61, 74, .35); }
+  padding: .3rem; box-shadow: 0 6px 18px rgba(15, 61, 74, .35); transition: opacity .12s; }
+/* waehrend des Zoomens und Verschiebens ausgeblendet (stift.js: Safari meldet den Zoom zu spaet, die Leiste zitterte) */
+.folien-werkzeuge.schwebt.zoomt { opacity: 0; pointer-events: none; transition: none; }
 .stift-flaeche.aktiv.radiert { cursor: cell; }
 .stift-flaeche.aktiv.klickbar { cursor: pointer; }   /* Maus ueber Anklickbarem: ein Klick geht durch (link.js) */
 .stift-flaeche.aktiv.lasso.verschiebbar { cursor: move; }
