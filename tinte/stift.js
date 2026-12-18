@@ -49,8 +49,14 @@
   const linealFlaeche = document.createElement('canvas');
   linealFlaeche.className = 'lineal-flaeche tinte-ebene';
   const lctx = linealFlaeche.getContext('2d');
+  // Der laufende Strich, wenn er sich nicht Stueck fuer Stueck malen laesst (siehe liveMalen): eine kleine Flaeche ueber
+  // der Schrift, nur so gross wie der Strich (0 x 0, solange keiner darauf steht)
+  const liveFlaeche = document.createElement('canvas');
+  liveFlaeche.className = 'live-flaeche tinte-ebene';
+  liveFlaeche.width = liveFlaeche.height = 0;
+  const lvctx = liveFlaeche.getContext('2d');
   // Reihenfolge = Stapel bei gleichem z-index (Lineal unter der Schrift); die Eingabe liegt immer im Folienbereich
-  const EBENEN = [bildFlaeche, markerFlaeche, linealFlaeche, schriftFlaeche];
+  const EBENEN = [bildFlaeche, markerFlaeche, linealFlaeche, schriftFlaeche, liveFlaeche];
   bereich.append(...EBENEN, flaeche);
   const markerEbenen = new Map();            // Farbe -> 2d-Kontext ihrer unsichtbaren Ebene (nur Farben auf der Folie)
   let mr = 1;                                // Aufloesung der Markerflaechen (siehe groesse)
@@ -270,10 +276,9 @@
     ctx.lineWidth = s.breite * R.w;
     if (s.farbe === '#ffffff' && !s.marker) { ctx.shadowColor = 'rgba(0,0,0,.45)'; ctx.shadowBlur = 2; } else ctx.shadowBlur = 0;
   }
-  function zeichne(s, R) {
+  function zeichne(s, R, c = s.marker ? markerCtx(s.farbe) : ctx) {
     const p = s.pkte;
     if (!p.length) return;
-    const c = s.marker ? markerCtx(s.farbe) : ctx;
     const X = x => R.x0 + x * R.w, Y = y => R.y0 + y * R.h;
     stil(c, s, R);
     if (p.length === 1) {                    // Punkt
@@ -310,9 +315,10 @@
   // Absetzen (ende): das letzte gerade Stueck bis zum Endpunkt. Kosten bleiben gleich, egal wie voll die Folie ist.
   // Die Ueberlappungen der Stuecke fallen nicht auf: Stiftfarben sind deckend, jede Markerfarbe malt deckend auf ihre
   // eigene Ebene; danach wird nur das Rechteck um das neue Stueck neu gemischt (mischen).
-  // Weisser Stift: sein Schatten wuerde an jeder Naht grau, darum dort wie bisher die ganze Ebene neu.
+  // Weisser Stift: sein Schatten wuerde an jeder Naht grau, darum steht der laufende Strich ganz auf der Live-Flaeche
+  // (liveMalen) und kommt erst beim Absetzen auf die Schrift (festschreiben).
   function weiter(s, ab, ende) {
-    if (s.farbe === '#ffffff' && !s.marker) { malen('stift'); return; }
+    if (s.farbe === '#ffffff' && !s.marker) { liveZeigen(s); return; }
     const R = imStreifen(rahmen()), p = s.pkte, n = p.length, c = s.marker ? markerCtx(s.farbe) : ctx;
     const punkt = i => [R.x0 + p[i][0] * R.w, R.y0 + p[i][1] * R.h];
     const mitte = i => [R.x0 + (p[i][0] + p[i + 1][0]) / 2 * R.w, R.y0 + (p[i][1] + p[i + 1][1]) / 2 * R.h];
@@ -361,10 +367,63 @@
       else { bctx.fillStyle = '#e5eaee'; bctx.fillRect(x, y, w, h); }
     });
   }
+  /* Live-Flaeche: Was sich nicht Stueck fuer Stueck malen laesst (siehe weiter), steht waehrend des Strichs auf einer
+     eigenen kleinen Flaeche ueber der Schrift und wird je Bewegung dort ganz neu gemalt: der weisse Stift (Schatten) und
+     die gerade Linie, deren Ende der Stift zieht (begradigen, Lineal; linieSetzen). Das kostet so viel wie der eine
+     Strich, nicht wie die volle Folie. Beim Absetzen kommt er auf die Schrift (festschreiben); er ist der oberste
+     Strich, darum sieht sie danach genauso aus wie nach malen().
+     Bisher schiefgegangen: dafuer je Bewegung die ganze Schriftebene mit allen Strichen neu (malen). Auf einer Folie
+     voller weisser Schrift kam neue Schrift auf dem iPad mit grosser Verzoegerung und in Stuecken an (Bildschirmaufnahme
+     Dez. 2026, Folie als PDF in myNotes). Gemessen je Bewegung samt Malen, 400 Striche auf der Seite: WebKit 870 ms,
+     Chromium 107 ms; schwarz 2 bzw. 0,1 ms, gleich wie auf der leeren Seite.
+     Die Flaeche liegt im Streifen neben der Schrift, ihre Pixel auf deren Raster; sie ist etwas groesser als der Strich
+     (LIVE_RAND), damit sie nicht bei jedem neuen Stueck neu entsteht, und hat 0 x 0 Pixel, solange keiner darauf steht. */
+  const LIVE_RAND = 150;                    // px um den Strich, wenn die Flaeche neu entsteht
+  let live = null, liveBox = null;          // der Strich auf der Live-Flaeche; ihr Rechteck in Pixeln der Schrift
+  function liveZeigen(s, gemalt) {          // s steht (ab jetzt) auf der Live-Flaeche; gemalt: steht noch auf der Schrift
+    if (live === s) { liveMalen(); return; }
+    live = s;
+    if (gemalt) malen('stift'); else liveMalen();   // malen laesst ihn auf der Schrift weg und ruft liveMalen
+  }
+  function liveMalen() {
+    const s = live, Z = imStreifen(rahmen()), W0 = schriftFlaeche.width, H0 = schriftFlaeche.height;
+    const kx = W0 / BW, ky = H0 / BH, rand = s.breite * Z.w / 2 + 4;   // halbe Strichbreite und Schatten
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    s.pkte.forEach(([x, y]) => {
+      x = Z.x0 + x * Z.w; y = Z.y0 + y * Z.h;
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+    });
+    // in Pixeln der Schrift (gemalt mit zr wie dort, gezeigt mit kx, ky wie dort)
+    const X0 = Math.max(0, Math.floor((x0 - rand) * zr)), Y0 = Math.max(0, Math.floor((y0 - rand) * zr));
+    const X1 = Math.min(W0, Math.ceil((x1 + rand) * zr)), Y1 = Math.min(H0, Math.ceil((y1 + rand) * zr));
+    let b = liveBox;
+    const raster = `${W0}x${H0}@${ST}/${zr}`;   // anderer Streifen: Rechteck neu
+    if (!b || b.raster !== raster || X0 < b.x || Y0 < b.y || X1 > b.x + b.w || Y1 > b.y + b.h) {
+      const d = Math.round(LIVE_RAND * zr), x = Math.max(0, X0 - d), y = Math.max(0, Y0 - d);
+      b = liveBox = {x, y, raster, w: Math.max(0, Math.min(W0, X1 + d) - x), h: Math.max(0, Math.min(H0, Y1 + d) - y)};
+      liveFlaeche.width = b.w; liveFlaeche.height = b.h;
+      const st = liveFlaeche.style;
+      st.left = b.x / kx + 'px'; st.top = ST + b.y / ky + 'px'; st.width = b.w / kx + 'px'; st.height = b.h / ky + 'px';
+    } else { lvctx.setTransform(1, 0, 0, 1, 0, 0); lvctx.clearRect(0, 0, b.w, b.h); }
+    if (!b.w || !b.h) return;               // ganz ausserhalb des Streifens
+    lvctx.setTransform(zr, 0, 0, zr, -b.x, -b.y);
+    lvctx.lineCap = 'round'; lvctx.lineJoin = 'round';
+    zeichne(s, Z, lvctx);
+  }
+  function liveWeg() { live = null; liveBox = null; liveFlaeche.width = liveFlaeche.height = 0; }
+  function festschreiben() {                // Strich ist fertig: von der Live-Flaeche auf die Schrift
+    const s = live;
+    liveWeg();
+    if (!streifenPasst()) { malen(); return; }
+    ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    zeichne(s, imStreifen(rahmen()));
+    ctx.restore();
+  }
   // Nur die Ebene neu zeichnen, die sich aendert: Beim Schreiben bleibt die Markerflaeche unberuehrt und umgekehrt
   // (ebene 'stift' oder 'marker'; ohne Angabe alle, auch Bilder, z. B. nach Radieren, Rueckgaengig, Folienwechsel).
   // Der Streifen passt nicht mehr (anderes Blatt, weggescrollt, Groesse): neu setzen, dann alle Ebenen.
   function malen(ebene) {
+    if (live && live !== strich) liveWeg();  // Strich vorbei (Rueckgaengig, Folienwechsel, Stift aus): gehoert zur Schrift
     if (!streifenPasst()) { streifenSetzen(); ebene = undefined; }
     const R = rahmen(), Z = imStreifen(R);   // R: Folienbereich (Leiste), Z: im Streifen (gemalt)
     const stift = ebene !== 'marker', marker = ebene !== 'stift';
@@ -383,7 +442,8 @@
     if (an && lasso && lasso.auswahl) {       // fertiges Lasso leicht getoent, unter der Schrift
       lassoPfad(); ctx.fillStyle = 'rgba(15,61,74,.06)'; ctx.fill();
     }
-    striche().forEach(s => { if (!s.marker && !s.bild) zeichne(s, Z); });
+    striche().forEach(s => { if (!s.marker && !s.bild && s !== live) zeichne(s, Z); });
+    if (live) liveMalen();
     if (an && werkzeug === 'radierer' && zeiger) {          // Radierer-Kreis zeigt, wie viel er erwischt
       ctx.shadowBlur = 0; ctx.lineWidth = 1.5; ctx.setLineDash([4, 3]);
       ctx.strokeStyle = '#0f3d4a'; ctx.fillStyle = 'rgba(255,255,255,.35)';
@@ -1098,7 +1158,7 @@
   function linieSetzen(s, pkte) {                         // Strich s wird zur Linie pkte = [a, b]; nur das Noetige neu malen
     const alt = s.pkte;
     s.pkte = pkte;
-    if (!s.marker) { malen('stift'); return; }
+    if (!s.marker) { liveZeigen(s, true); return; }        // Stift: auf die Live-Flaeche (einmal die Schrift ohne ihn)
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     alt.concat(s.pkte).forEach(([x, y]) => {
       x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y);
@@ -1436,6 +1496,7 @@
       if (diagnose) diagnose.textContent = `${e.type} (${e.pointerType}) nach ${still.toFixed(0)} ms Ruhe, ` +
         `${strich.pkte.length} Punkte\n${pruefung || 'nicht geprueft (Ruhe zu kurz)'}` + (gerade === strich ? `\nEnde: ${rast}` : '');
     }
+    if (live && live === strich) festschreiben();          // weisser Stift, gerade Linie: auf die Schrift
     if (strich && !strich.lasso) geaendert();
     const verschoben = strich && strich.verschieben;
     strich = null; gerade = null; linie = null; glatt = null; ruhig();
