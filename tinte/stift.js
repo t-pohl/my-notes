@@ -57,7 +57,11 @@
   const lvctx = liveFlaeche.getContext('2d');
   // Reihenfolge = Stapel bei gleichem z-index (Lineal unter der Schrift); die Eingabe liegt immer im Folienbereich
   const EBENEN = [bildFlaeche, markerFlaeche, linealFlaeche, schriftFlaeche, liveFlaeche];
-  bereich.append(...EBENEN, flaeche);
+  // Radierer-Kreis (siehe kreisSetzen): ein Element ueber dem Folienbereich, das nur verschoben wird
+  const kreis = document.createElement('div');
+  kreis.className = 'radierer-kreis';
+  kreis.hidden = true;
+  bereich.append(...EBENEN, flaeche, kreis);
   const markerEbenen = new Map();            // Farbe -> 2d-Kontext ihrer unsichtbaren Ebene (nur Farben auf der Folie)
   let mr = 1;                                // Aufloesung der Markerflaechen (siehe groesse)
   const markerGroesse = c => {
@@ -182,6 +186,7 @@
     knopf.style.setProperty('--farbe', farbe);
     flaeche.classList.toggle('radiert', werkzeug === 'radierer');
     flaeche.classList.toggle('lasso', werkzeug === 'lasso');
+    kreisSetzen();                            // anderes Werkzeug: weg; andere Dicke: andere Groesse
   }
   palette.addEventListener('click', e => {
     const b = e.target.closest('button');
@@ -444,18 +449,80 @@
     }
     striche().forEach(s => { if (!s.marker && !s.bild && s !== live) zeichne(s, Z); });
     if (live) liveMalen();
-    if (an && werkzeug === 'radierer' && zeiger) {          // Radierer-Kreis zeigt, wie viel er erwischt
-      ctx.shadowBlur = 0; ctx.lineWidth = 1.5; ctx.setLineDash([4, 3]);
-      ctx.strokeStyle = '#0f3d4a'; ctx.fillStyle = 'rgba(255,255,255,.35)';
-      ctx.beginPath(); ctx.arc(Z.x0 + zeiger[0] * Z.w, Z.y0 + zeiger[1] * Z.h, radius(Z), 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    }
     if (an && lasso) {                       // Lasso gestrichelt; fertig: geschlossen (Endpunkt -> Startpunkt)
       lassoStil(ctx); lassoPfad();
       if (lasso.auswahl) ctx.closePath();
       ctx.stroke();
     }
     ctx.restore();
+    kreisSetzen(R);
     leisteSetzen(R);
+  }
+  /* Radierer-Kreis: zeigt, wie viel der Radierer erwischt. Ein eigenes Element, das bei jeder Bewegung nur verschoben
+     wird. Bisher schiefgegangen: auf die Schrift gemalt, darum malte jede Bewegung des Radierers alle Ebenen der Seite
+     neu, auch ueber leeren Stellen (Bildschirmaufnahme Dez. 2026: Schrift verschwand auf einer vollen Folie erst lange
+     nach dem Kreis; gemessen je Bewegung, 400 Striche: WebKit 886 ms, Chromium 110 ms). */
+  /* Nach dem Radieren nur die Stellen neu malen, an denen Striche fehlen: im Rechteck um die entfernten Striche (auf
+     die Pixel der Flaeche gerundet, damit keine halben Pixel am Rand bleiben) alles leeren und jeden Strich, der
+     hineinreicht, in seiner Reihenfolge neu malen; Ueberlappungen und Schatten wie bei malen. Bilder bleiben (der
+     Radierer laesst sie aus). Bisher schiefgegangen: je Treffer die ganze Seite neu, und das je Meldung des Pencils. */
+  const boxen = new WeakMap();               // Punkte eines Strichs -> Rechteck [x0, y0, x1, y1] relativ (n: Zahl der Punkte)
+  function box(s) {
+    let b = boxen.get(s.pkte);
+    if (!b || b.n !== s.pkte.length) {       // ein Strich waechst nur, solange er geschrieben wird
+      b = [Infinity, Infinity, -Infinity, -Infinity];
+      for (const [x, y] of s.pkte) { if (x < b[0]) b[0] = x; if (y < b[1]) b[1] = y; if (x > b[2]) b[2] = x; if (y > b[3]) b[3] = y; }
+      b.n = s.pkte.length;
+      boxen.set(s.pkte, b);
+    }
+    return b;
+  }
+  function stellenMalen(weg) {
+    if (!weg.length) return;
+    if (!streifenPasst() || lasso || live) { malen(); return; }
+    const Z = imStreifen(rahmen());
+    const flaecheVon = s => {                // Rechteck, das der Strich bemalt (px im Streifen, mit Schatten)
+      const [x0, y0, x1, y1] = box(s), r = s.breite * Z.w / 2 + 4;
+      return [Z.x0 + x0 * Z.w - r, Z.y0 + y0 * Z.h - r, Z.x0 + x1 * Z.w + r, Z.y0 + y1 * Z.h + r];
+    };
+    let X0 = Infinity, Y0 = Infinity, X1 = -Infinity, Y1 = -Infinity;
+    weg.forEach(s => {
+      const [a, b, c, d] = flaecheVon(s);
+      X0 = Math.min(X0, a); Y0 = Math.min(Y0, b); X1 = Math.max(X1, c); Y1 = Math.max(Y1, d);
+    });
+    X0 = Math.max(X0, 0); Y0 = Math.max(Y0, 0); X1 = Math.min(X1, BW); Y1 = Math.min(Y1, BH);
+    if (X1 <= X0 || Y1 <= Y0) return;        // ausserhalb des Streifens: nichts zu sehen
+    const darin = striche().filter(s => {
+      if (s.bild) return false;
+      const [a, b, c, d] = flaecheVon(s);
+      return a < X1 && c > X0 && b < Y1 && d > Y0;
+    });
+    const leeren = (c, k) => {               // Rechteck auf Pixel der Flaeche (Aufloesung k) runden, abschneiden, leeren
+      const x = Math.floor(X0 * k) / k, y = Math.floor(Y0 * k) / k, w = Math.ceil(X1 * k) / k - x, h = Math.ceil(Y1 * k) / k - y;
+      c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip(); c.clearRect(x, y, w, h);
+      c.lineCap = 'round'; c.lineJoin = 'round';
+    };
+    if (weg.some(s => !s.marker)) {
+      leeren(ctx, zr);
+      darin.forEach(s => { if (!s.marker) zeichne(s, Z); });
+      ctx.restore();
+    }
+    if (weg.some(s => s.marker)) {
+      markerEbenen.forEach(c => leeren(c, mr));
+      darin.forEach(s => { if (s.marker && markerEbenen.has(s.farbe)) zeichne(s, Z); });
+      markerEbenen.forEach(c => c.restore());
+      const x = Math.floor(X0 * mr), y = Math.floor(Y0 * mr);
+      mischen(x, y, Math.ceil(X1 * mr) - x, Math.ceil(Y1 * mr) - y);
+    }
+  }
+  function kreisSetzen(R) {
+    const zeigen = Boolean(an && werkzeug === 'radierer' && zeiger);
+    if (kreis.hidden === zeigen) kreis.hidden = !zeigen;
+    if (!zeigen) return;
+    if (!R) R = rahmen();
+    const r = radius(R), x = R.x0 + zeiger[0] * R.w - r, y = R.y0 + zeiger[1] * R.h - r;
+    kreis.style.width = kreis.style.height = 2 * r + 'px';
+    kreis.style.transform = `translate(${x}px, ${y}px)`;
   }
 
   /* Lasso wie in Goodnotes: einkreisen (gestrichelt; setzt man vor dem Startpunkt ab, schliesst eine gerade Linie
@@ -503,6 +570,9 @@
   }
   function beruehrt(s, a, b, d, R) {                        // kommt die Strecke a-b (relativ) dem Strich s naeher als d px?
     if (s.bild) return false;                               // Bilder: nie (Radierer); Treffer siehe imBild
+    const [x0, y0, x1, y1] = box(s), dx = d / R.w, dy = d / R.h;   // weit weg vom Rechteck des Strichs: kein Treffer
+    if (Math.max(a[0], b[0]) < x0 - dx || Math.min(a[0], b[0]) > x1 + dx ||
+        Math.max(a[1], b[1]) < y0 - dy || Math.min(a[1], b[1]) > y1 + dy) return false;
     const P = q => [q[0] * R.w, q[1] * R.h], A = P(a), B = P(b), k = s.pkte;
     if (k.length === 1) return abstandPS(P(k[0]), A, B) < d;
     for (let i = 1; i < k.length; i++) if (abstandSS(P(k[i - 1]), P(k[i]), A, B) < d) return true;
@@ -1066,12 +1136,12 @@
     leisteSetzen();
   }, true);
   const radius = R => DICKEN.radierer[dicke.radierer] * R.e;
-  function radieren(e, R = rahmen()) {      // der Weg des Radierers seit der letzten Meldung (strich.zuletzt) wischt
+  function radieren(e, R = rahmen(), weg = []) {   // der Weg seit der letzten Meldung (strich.zuletzt) wischt; -> weg
     const p = pos(e, R), vor = strich.zuletzt || p, r = radius(R);
     strich.zuletzt = p;
-    const liste = striche(), vorher = liste.length;
-    const rest = setzen(liste.filter(s => !beruehrt(s, vor, p, r + s.breite * R.w / 2, R)));
-    if (rest.length !== vorher) malen();
+    const liste = striche(), rest = liste.filter(s => !beruehrt(s, vor, p, r + s.breite * R.w / 2, R) || !weg.push(s));
+    if (rest.length !== liste.length) setzen(rest);
+    return weg;
   }
   /* Gerade Linie wie in Goodnotes: Bleibt der Stift am Ende eines Strichs liegen (GERADE_MS, dabei hoechstens RUHE_PX
      bewegt), wird der Strich zur geraden Linie vom Anfang bis zur Stiftspitze. Nur wenn er ungefaehr gerade war
@@ -1402,7 +1472,7 @@
     }
     if (werkzeug === 'radierer') {          // ein Wischen = ein Schritt fuers Rueckgaengigmachen (siehe absetzen)
       strich = {radierer: true, vorher: striche().slice()};
-      zeiger = pos(e); radieren(e); malen(); return;
+      zeiger = pos(e); stellenMalen(radieren(e)); kreisSetzen(); return;
     }
     pruefung = '';
     const R0 = rahmen(), p0 = pos(e, R0), u = einheiten();
@@ -1424,7 +1494,7 @@
     // Maus ohne Strich: ueber Anklickbarem zeigt der Zeiger, dass ein Klick durchgeht
     if (an && e.pointerType === 'mouse' && !strich && !e.buttons && window.TafelLink)
       flaeche.classList.toggle('klickbar', Boolean(TafelLink.unter(e.clientX, e.clientY, false)));
-    if (an && werkzeug === 'radierer') { zeiger = pos(e); if (!strich) { malen('stift'); return; } }
+    if (an && werkzeug === 'radierer') { zeiger = pos(e); if (!strich) { kreisSetzen(); return; } }
     if (an && werkzeug === 'lasso' && !strich && lasso && lasso.auswahl && e.pointerType === 'mouse')
       flaeche.classList.toggle('verschiebbar', getroffen(pos(e)));   // Maus: Zeiger zeigt, wo man anfassen kann
     if (!strich) return;
@@ -1435,7 +1505,11 @@
       (liste.length ? liste : [e]).forEach(c => lasso.pfad.push(pos(c, R)));
       lassoWeiter(ab); return;
     }
-    if (strich.radierer) { (liste.length ? liste : [e]).forEach(c => radieren(c, R)); malen(); return; }
+    if (strich.radierer) {                   // alle Meldungen wischen, dann einmal nur die Stellen neu malen
+      const weg = [];
+      (liste.length ? liste : [e]).forEach(c => radieren(c, R, weg));
+      stellenMalen(weg); kreisSetzen(R); return;
+    }
     if (linie && linie.s === strich) {       // am Lineal: alle Projektionen auf die Kante, die Linie reicht ueber alle
       (liste.length ? liste : [e]).forEach(c => {
         const t = projektion(linie, pos(c, R));
@@ -1466,7 +1540,7 @@
       const el = e.type === 'pointerup' && TafelLink.getippt(wartet, e) && TafelLink.unter(e.clientX, e.clientY, false);
       wartet = null;
       if (el) TafelLink.klicken(el, e.clientX, e.clientY);
-      if (e.pointerType !== 'mouse' && zeiger) { zeiger = null; malen('stift'); }
+      if (e.pointerType !== 'mouse' && zeiger) { zeiger = null; kreisSetzen(); }
       return;
     }
     if (strich && strich.lasso) {            // setzt man vor dem Startpunkt ab, schliesst sich das Lasso von selbst
@@ -1501,10 +1575,10 @@
     const verschoben = strich && strich.verschieben;
     strich = null; gerade = null; linie = null; glatt = null; ruhig();
     if (verschoben) leisteSetzen();          // nach dem Verschieben wieder da
-    if (e.pointerType !== 'mouse' && zeiger) { zeiger = null; malen('stift'); } };
+    if (e.pointerType !== 'mouse' && zeiger) { zeiger = null; kreisSetzen(); } };
   flaeche.addEventListener('pointerup', absetzen);
   flaeche.addEventListener('pointerleave', e => {
-    if (schreibt(e) && !strich) { zeiger = null; flaeche.classList.remove('klickbar'); malen('stift'); } });
+    if (schreibt(e) && !strich) { zeiger = null; flaeche.classList.remove('klickbar'); kreisSetzen(); } });
   flaeche.addEventListener('pointercancel', absetzen);
   flaeche.addEventListener('contextmenu', e => { if (an) e.preventDefault(); });
   ['selectstart', 'dragstart'].forEach(t => flaeche.addEventListener(t, e => { if (an) e.preventDefault(); }));

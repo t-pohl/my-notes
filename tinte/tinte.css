@@ -97,6 +97,9 @@ body.laser-an .folien-werkzeuge .folien-neu { position: relative; z-index: 3001;
 .bild-flaeche { z-index: 48; }
 /* Lineal: ueber dem Textmarker, unter der Schrift (steht im DOM davor); Ereignisse kommen ueber die Stiftflaeche */
 .lineal-flaeche { z-index: 50; }   /* nur der sichtbare Ausschnitt */
+/* Radierer-Kreis: ueber der Schrift, stift.js setzt Groesse und Lage (kreisSetzen) */
+.radierer-kreis { position: absolute; left: 0; top: 0; z-index: 51; pointer-events: none; box-sizing: border-box;
+  border: 1.5px dashed #0f3d4a; border-radius: 50%; background: rgba(255,255,255,.35); }
 .stift-flaeche.aktiv { pointer-events: auto; cursor: crosshair; touch-action: pan-x pan-y pinch-zoom; -webkit-user-select: none; user-select: none;
   -webkit-touch-callout: none; }
 /* Hineingezoomt: Werkzeuge (Stift samt Leiste, Laser, Vollbild) schweben im sichtbaren Ausschnitt (Position/Massstab
