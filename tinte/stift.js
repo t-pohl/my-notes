@@ -540,6 +540,11 @@
      sehen, auf weissem Papier wie eine dunkle gestrichelte Linie. Bisher schiefgegangen: nur dunkel gestrichelt, auf
      dunkelblauen Folien kaum zu sehen (Bildschirmaufnahme Dez. 2026). */
   const LASSO_STRICH = 6, LASSO_LUECKE = 5;
+  /* Das Lasso nimmt einen Punkt erst, wenn er so weit (px) vom letzten entfernt ist. Bisher schiefgegangen: jede
+     Meldung des Pencils als Punkt. Safari meldet ihn 240-mal je Sekunde auf einem Raster von 0,5 px; langsam gezogen
+     zittert der Pfad darum hin und her, das Strichmuster wird entlang des Zickzacks gemessen, weisse und dunkle Stuecke
+     liegen uebereinander, und die Linie zerfaellt in Punkte und Krumen (Bildschirmaufnahme Dez. 2026). */
+  const LASSO_SCHRITT_PX = 3;
   function lassoStrich(c, versatz = 0) {     // den Pfad in c zweifarbig strichelt (versatz: Muster setzt dort fort)
     c.save();
     c.shadowBlur = 0; c.lineWidth = 1.5; c.lineCap = 'butt'; c.lineJoin = 'round';
@@ -1076,6 +1081,8 @@
     bilder: () => { const R = rahmen(); return striche().filter(s => s.bild).map(s => ({bild: s.bild,
       x0: s.pkte[0][0] * R.w, y0: s.pkte[0][1] * R.h, x1: s.pkte[1][0] * R.w, y1: s.pkte[1][1] * R.h})); },
     werkzeug: () => werkzeug, auswahl: () => (lasso && lasso.auswahl ? lasso.auswahl.length : 0),
+    // fuer Tests: Punkte des Lassos in px der Folie (relativ mal Rahmengroesse)
+    lassoPunkte: () => { const R = rahmen(); return lasso ? lasso.pfad.map(([x, y]) => [x * R.w, y * R.h]) : null; },
     breite: () => striche().length ? striche()[striche().length - 1].breite * einheiten() : null,
     breiten: () => striche().map(s => Math.round(s.breite * einheiten() * 100) / 100),   // fuer Tests: alle Striche, px bei 1600
     // fuer Tests: Punkte des letzten Strichs in px der Folie (relativ mal Rahmengroesse)
@@ -1525,9 +1532,13 @@
     const liste = e.getCoalescedEvents ? e.getCoalescedEvents() : [], R = rahmen();
     if (strich.verschieben) { verschieben(pos(e, R)); return; }
     if (strich.lasso) {
-      const ab = lasso.pfad.length - 1;
-      (liste.length ? liste : [e]).forEach(c => lasso.pfad.push(pos(c, R)));
-      lassoWeiter(ab); return;
+      const p = lasso.pfad, ab = p.length - 1;
+      (liste.length ? liste : [e]).forEach(c => {
+        const q = pos(c, R), [x, y] = p[p.length - 1];
+        if (Math.hypot((q[0] - x) * R.w, (q[1] - y) * R.h) >= LASSO_SCHRITT_PX) p.push(q);
+      });
+      if (p.length - 1 > ab) lassoWeiter(ab);
+      return;
     }
     if (strich.radierer) {                   // alle Meldungen wischen, dann einmal nur die Stellen neu malen
       const weg = [];
