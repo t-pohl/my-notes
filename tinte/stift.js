@@ -537,45 +537,57 @@
      Striche in der Liste der Folie. Fluessig: Je Bewegung wird nur das Rechteck neu gemalt, das Auswahl und Lasso alt
      und neu bedecken (rechteckMalen; Textmarker: markerNeu). */
   /* Die Linie des Lassos ist zweifarbig gestrichelt: dunkle Striche, die Luecken weiss. So ist sie auf jedem Grund zu
-     sehen, auf weissem Papier wie eine dunkle gestrichelte Linie. Bisher schiefgegangen: nur dunkel gestrichelt, auf
-     dunkelblauen Folien kaum zu sehen (Bildschirmaufnahme Dez. 2026). */
+     sehen, auf weissem Papier wie eine dunkle gestrichelte Linie. Das Muster rechnet lassoStrich selbst aus: Jedes
+     Stueck ist eine eigene durchgezogene Linie, weiss und dunkel stossen genau aneinander, beim Ziehen setzt jedes neue
+     Stueck das Muster fort (lasso.laenge).
+     Bisher schiefgegangen: nur dunkel gestrichelt, auf dunkelblauen Folien kaum zu sehen; dann zweimal derselbe Pfad
+     mit setLineDash und lineDashOffset (weiss in den Luecken des dunklen Musters): Safari auf dem iPad legte die
+     beiden Muster stellenweise uebereinander (hohle Striche mit weissem Saum, Punkte), auch beim Neumalen des ganzen
+     Lassos, Chromium und WebKit unter Linux nicht (Bildschirmaufnahmen Dez. 2026). */
   const LASSO_STRICH = 6, LASSO_LUECKE = 5;
   /* Das Lasso nimmt einen Punkt erst, wenn er so weit (px) vom letzten entfernt ist. Bisher schiefgegangen: jede
      Meldung des Pencils als Punkt. Safari meldet ihn 240-mal je Sekunde auf einem Raster von 0,5 px; langsam gezogen
      zittert der Pfad darum hin und her, das Strichmuster wird entlang des Zickzacks gemessen, weisse und dunkle Stuecke
      liegen uebereinander, und die Linie zerfaellt in Punkte und Krumen (Bildschirmaufnahme Dez. 2026). */
   const LASSO_SCHRITT_PX = 3;
-  function lassoStrich(c, versatz = 0) {     // den Pfad in c zweifarbig strichelt (versatz: Muster setzt dort fort)
+  function lassoStrich(c, pkte, versatz = 0) {   // Linie durch pkte (px) zweifarbig; versatz: Stelle im Muster am Anfang
+    const T = LASSO_STRICH + LASSO_LUECKE, pfade = [new Path2D(), new Path2D()];   // [dunkel, weiss]
+    let d = versatz, offen = -1;             // offen: Farbe des Stuecks, das am aktuellen Punkt endet (-1: keins)
+    for (let i = 1; i < pkte.length; i++) {
+      const [ax, ay] = pkte[i - 1], [bx, by] = pkte[i], L = Math.hypot(bx - ax, by - ay);
+      if (!L) continue;
+      const ux = (bx - ax) / L, uy = (by - ay) / L;
+      for (let t = 0; t < L;) {
+        const m = d - Math.floor(d / T) * T, farbe = m < LASSO_STRICH ? 0 : 1, f = pfade[farbe];
+        const rest = Math.max((farbe ? T : LASSO_STRICH) - m, 1e-6), s = Math.min(rest, L - t);   // bis Stueck- oder Strecken-Ende
+        if (offen !== farbe) f.moveTo(ax + ux * t, ay + uy * t);
+        f.lineTo(ax + ux * (t + s), ay + uy * (t + s));
+        t += s; d += s;
+        offen = s < rest ? farbe : -1;       // Strecke zu Ende, Stueck nicht: das naechste setzt es ohne Absatz fort
+      }
+    }
     c.save();
-    c.shadowBlur = 0; c.lineWidth = 1.5; c.lineCap = 'butt'; c.lineJoin = 'round';
-    c.setLineDash([LASSO_LUECKE, LASSO_STRICH]); c.lineDashOffset = versatz + LASSO_LUECKE; c.strokeStyle = '#ffffff';
-    c.stroke();                              // weiss genau in den Luecken der dunklen Striche
-    c.setLineDash([LASSO_STRICH, LASSO_LUECKE]); c.lineDashOffset = versatz; c.strokeStyle = '#0f3d4a';
-    c.stroke();
+    c.shadowBlur = 0; c.lineWidth = 1.5; c.lineCap = 'butt'; c.lineJoin = 'round'; c.setLineDash([]);
+    c.strokeStyle = '#ffffff'; c.stroke(pfade[1]);
+    c.strokeStyle = '#0f3d4a'; c.stroke(pfade[0]);
     c.restore();
+    return d;
   }
-  function lassoPfad(Z) {
-    ctx.beginPath();
-    lasso.pfad.forEach(([x, y], i) => ctx[i ? 'lineTo' : 'moveTo'](Z.x0 + x * Z.w, Z.y0 + y * Z.h));
-  }
+  const lassoPunkte = (Z, ab = 0) => lasso.pfad.slice(ab).map(([x, y]) => [Z.x0 + x * Z.w, Z.y0 + y * Z.h]);
   function lassoToenen(Z) {                  // fertiges Lasso leicht getoent, unter der Schrift
     if (!(an && lasso && lasso.auswahl)) return;
-    lassoPfad(Z); ctx.fillStyle = 'rgba(15,61,74,.06)'; ctx.fill();
+    ctx.beginPath();
+    lassoPunkte(Z).forEach(([x, y], i) => ctx[i ? 'lineTo' : 'moveTo'](x, y));
+    ctx.fillStyle = 'rgba(15,61,74,.06)'; ctx.fill();
   }
   function lassoLinie(Z) {                   // ueber der Schrift; fertig: geschlossen (Endpunkt -> Startpunkt)
     if (!(an && lasso)) return;
-    lassoPfad(Z);
-    if (lasso.auswahl) ctx.closePath();
-    lassoStrich(ctx);
+    const k = lassoPunkte(Z);
+    if (lasso.auswahl && k.length) k.push(k[0]);
+    lassoStrich(ctx, k);
   }
   function lassoWeiter(ab) {                 // nur die neuen Stuecke des Lassos; das Strichmuster setzt nahtlos fort
-    const p = lasso.pfad, R = imStreifen(rahmen()), versatz = lasso.laenge;
-    ctx.beginPath(); ctx.moveTo(R.x0 + p[ab][0] * R.w, R.y0 + p[ab][1] * R.h);
-    for (let i = ab + 1; i < p.length; i++) {
-      ctx.lineTo(R.x0 + p[i][0] * R.w, R.y0 + p[i][1] * R.h);
-      lasso.laenge += Math.hypot((p[i][0] - p[i - 1][0]) * R.w, (p[i][1] - p[i - 1][1]) * R.h);
-    }
-    lassoStrich(ctx, versatz);
+    lasso.laenge = lassoStrich(ctx, lassoPunkte(imStreifen(rahmen()), ab), lasso.laenge);
   }
   function innen(pfad, x, y) {               // Punkt im (geschlossenen) Lasso? Strahl nach rechts, Kreuzungen zaehlen
     let drin = false;
