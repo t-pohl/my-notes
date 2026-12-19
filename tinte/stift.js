@@ -442,18 +442,10 @@
     if (!stift) return;
     ctx.clearRect(0, 0, BW, BH);
     ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    const lassoPfad = () => { ctx.beginPath();
-      lasso.pfad.forEach(([x, y], i) => ctx[i ? 'lineTo' : 'moveTo'](Z.x0 + x * Z.w, Z.y0 + y * Z.h)); };
-    if (an && lasso && lasso.auswahl) {       // fertiges Lasso leicht getoent, unter der Schrift
-      lassoPfad(); ctx.fillStyle = 'rgba(15,61,74,.06)'; ctx.fill();
-    }
+    lassoToenen(Z);
     striche().forEach(s => { if (!s.marker && !s.bild && s !== live) zeichne(s, Z); });
     if (live) liveMalen();
-    if (an && lasso) {                       // Lasso gestrichelt; fertig: geschlossen (Endpunkt -> Startpunkt)
-      lassoStil(ctx); lassoPfad();
-      if (lasso.auswahl) ctx.closePath();
-      ctx.stroke();
-    }
+    lassoLinie(Z);
     ctx.restore();
     kreisSetzen(R);
     leisteSetzen(R);
@@ -462,10 +454,14 @@
      wird. Bisher schiefgegangen: auf die Schrift gemalt, darum malte jede Bewegung des Radierers alle Ebenen der Seite
      neu, auch ueber leeren Stellen (Bildschirmaufnahme Dez. 2026: Schrift verschwand auf einer vollen Folie erst lange
      nach dem Kreis; gemessen je Bewegung, 400 Striche: WebKit 886 ms, Chromium 110 ms). */
-  /* Nach dem Radieren nur die Stellen neu malen, an denen Striche fehlen: im Rechteck um die entfernten Striche (auf
-     die Pixel der Flaeche gerundet, damit keine halben Pixel am Rand bleiben) alles leeren und jeden Strich, der
-     hineinreicht, in seiner Reihenfolge neu malen; Ueberlappungen und Schatten wie bei malen. Bilder bleiben (der
-     Radierer laesst sie aus). Bisher schiefgegangen: je Treffer die ganze Seite neu, und das je Meldung des Pencils. */
+  /* Nur ein Rechteck neu malen, nicht die ganze Seite: Radieren (die Stellen der entfernten Striche, stellenMalen),
+     Verschieben einer Lasso-Auswahl (alte und neue Lage, verschieben) und Textmarker (markerNeu). Im Rechteck (auf die
+     Pixel der Flaeche gerundet, damit keine halben Pixel am Rand bleiben) wird alles geleert und jeder Strich, der
+     hineinreicht, in seiner Reihenfolge neu gemalt, auf der Schrift dazu Toenung und Linie des Lassos: wie malen.
+     Bilder bleiben (Radierer und Marker lassen sie aus; verschobene Bilder malt bilderMalen).
+     Bisher schiefgegangen: dafuer je Bewegung die ganze Seite neu (Radierer: je Treffer und Meldung des Pencils;
+     Lasso: Ziehen einer Auswahl auf einer Folie voller weisser Schrift ruckte, Bildschirmaufnahme Dez. 2026; gemessen
+     je Bewegung, 12 von 400 Strichen ausgewaehlt: WebKit 619 ms, Chromium 76 ms). */
   const boxen = new WeakMap();               // Punkte eines Strichs -> Rechteck [x0, y0, x1, y1] relativ (n: Zahl der Punkte)
   function box(s) {
     let b = boxen.get(s.pkte);
@@ -477,24 +473,29 @@
     }
     return b;
   }
-  function stellenMalen(weg) {
+  const flaecheVon = (s, Z) => {             // Rechteck, das der Strich bemalt (px im Streifen, mit Schatten)
+    const [x0, y0, x1, y1] = box(s), r = s.breite * Z.w / 2 + 4;
+    return [Z.x0 + x0 * Z.w - r, Z.y0 + y0 * Z.h - r, Z.x0 + x1 * Z.w + r, Z.y0 + y1 * Z.h + r];
+  };
+  function umfassen(q, r) {                  // q waechst um das Rechteck r (beide [x0, y0, x1, y1])
+    q[0] = Math.min(q[0], r[0]); q[1] = Math.min(q[1], r[1]); q[2] = Math.max(q[2], r[2]); q[3] = Math.max(q[3], r[3]);
+    return q;
+  }
+  const leer = () => [Infinity, Infinity, -Infinity, -Infinity];
+  function stellenMalen(weg) {               // nach dem Radieren: die Stellen der entfernten Striche
     if (!weg.length) return;
-    if (!streifenPasst() || lasso || live) { malen(); return; }
-    const Z = imStreifen(rahmen());
-    const flaecheVon = s => {                // Rechteck, das der Strich bemalt (px im Streifen, mit Schatten)
-      const [x0, y0, x1, y1] = box(s), r = s.breite * Z.w / 2 + 4;
-      return [Z.x0 + x0 * Z.w - r, Z.y0 + y0 * Z.h - r, Z.x0 + x1 * Z.w + r, Z.y0 + y1 * Z.h + r];
-    };
-    let X0 = Infinity, Y0 = Infinity, X1 = -Infinity, Y1 = -Infinity;
-    weg.forEach(s => {
-      const [a, b, c, d] = flaecheVon(s);
-      X0 = Math.min(X0, a); Y0 = Math.min(Y0, b); X1 = Math.max(X1, c); Y1 = Math.max(Y1, d);
-    });
+    if (!streifenPasst() || live) { malen(); return; }
+    const Z = imStreifen(rahmen()), q = leer();
+    weg.forEach(s => umfassen(q, flaecheVon(s, Z)));
+    rechteckMalen(q, weg.some(s => !s.marker), weg.some(s => s.marker), Z);
+  }
+  function rechteckMalen([X0, Y0, X1, Y1], stift, marker, Z = imStreifen(rahmen())) {   // px im Streifen
+    if (!streifenPasst()) { malen(); return; }
     X0 = Math.max(X0, 0); Y0 = Math.max(Y0, 0); X1 = Math.min(X1, BW); Y1 = Math.min(Y1, BH);
     if (X1 <= X0 || Y1 <= Y0) return;        // ausserhalb des Streifens: nichts zu sehen
     const darin = striche().filter(s => {
       if (s.bild) return false;
-      const [a, b, c, d] = flaecheVon(s);
+      const [a, b, c, d] = flaecheVon(s, Z);
       return a < X1 && c > X0 && b < Y1 && d > Y0;
     });
     const leeren = (c, k) => {               // Rechteck auf Pixel der Flaeche (Aufloesung k) runden, abschneiden, leeren
@@ -502,12 +503,14 @@
       c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip(); c.clearRect(x, y, w, h);
       c.lineCap = 'round'; c.lineJoin = 'round';
     };
-    if (weg.some(s => !s.marker)) {
+    if (stift) {
       leeren(ctx, zr);
-      darin.forEach(s => { if (!s.marker) zeichne(s, Z); });
+      lassoToenen(Z);
+      darin.forEach(s => { if (!s.marker && s !== live) zeichne(s, Z); });
+      lassoLinie(Z);
       ctx.restore();
     }
-    if (weg.some(s => s.marker)) {
+    if (marker) {
       markerEbenen.forEach(c => leeren(c, mr));
       darin.forEach(s => { if (s.marker && markerEbenen.has(s.farbe)) zeichne(s, Z); });
       markerEbenen.forEach(c => c.restore());
@@ -531,21 +534,43 @@
      (nachschieben); jede Verschiebung ist ein Schritt fuers Rueckgaengigmachen. Pencil/Maus ausserhalb der Auswahl:
      Auswahl weg und gleich ein neues Lasso; ein Finger-Tipp ausserhalb: Auswahl weg (Finger verschieben nie).
      Striche in den Rueckgaengig-Zustaenden werden nie veraendert: Beim Verschieben ersetzen Kopien die ausgewaehlten
-     Striche in der Liste der Folie. Fluessig: Die Stiftflaeche wird je Bewegung neu gemalt (wie beim Radierer), die
-     Markerflaechen nur im Rechteck, das die ausgewaehlten Markierungen alt und neu bedecken (markerNeu). */
-  function lassoStil(c) {
+     Striche in der Liste der Folie. Fluessig: Je Bewegung wird nur das Rechteck neu gemalt, das Auswahl und Lasso alt
+     und neu bedecken (rechteckMalen; Textmarker: markerNeu). */
+  /* Die Linie des Lassos ist zweifarbig gestrichelt: dunkle Striche, die Luecken weiss. So ist sie auf jedem Grund zu
+     sehen, auf weissem Papier wie eine dunkle gestrichelte Linie. Bisher schiefgegangen: nur dunkel gestrichelt, auf
+     dunkelblauen Folien kaum zu sehen (Bildschirmaufnahme Dez. 2026). */
+  const LASSO_STRICH = 6, LASSO_LUECKE = 5;
+  function lassoStrich(c, versatz = 0) {     // den Pfad in c zweifarbig strichelt (versatz: Muster setzt dort fort)
+    c.save();
     c.shadowBlur = 0; c.lineWidth = 1.5; c.lineCap = 'butt'; c.lineJoin = 'round';
-    c.setLineDash([6, 5]); c.strokeStyle = '#0f3d4a';
+    c.setLineDash([LASSO_LUECKE, LASSO_STRICH]); c.lineDashOffset = versatz + LASSO_LUECKE; c.strokeStyle = '#ffffff';
+    c.stroke();                              // weiss genau in den Luecken der dunklen Striche
+    c.setLineDash([LASSO_STRICH, LASSO_LUECKE]); c.lineDashOffset = versatz; c.strokeStyle = '#0f3d4a';
+    c.stroke();
+    c.restore();
+  }
+  function lassoPfad(Z) {
+    ctx.beginPath();
+    lasso.pfad.forEach(([x, y], i) => ctx[i ? 'lineTo' : 'moveTo'](Z.x0 + x * Z.w, Z.y0 + y * Z.h));
+  }
+  function lassoToenen(Z) {                  // fertiges Lasso leicht getoent, unter der Schrift
+    if (!(an && lasso && lasso.auswahl)) return;
+    lassoPfad(Z); ctx.fillStyle = 'rgba(15,61,74,.06)'; ctx.fill();
+  }
+  function lassoLinie(Z) {                   // ueber der Schrift; fertig: geschlossen (Endpunkt -> Startpunkt)
+    if (!(an && lasso)) return;
+    lassoPfad(Z);
+    if (lasso.auswahl) ctx.closePath();
+    lassoStrich(ctx);
   }
   function lassoWeiter(ab) {                 // nur die neuen Stuecke des Lassos; das Strichmuster setzt nahtlos fort
-    const p = lasso.pfad, R = imStreifen(rahmen());
-    ctx.save(); lassoStil(ctx); ctx.lineDashOffset = lasso.laenge;
+    const p = lasso.pfad, R = imStreifen(rahmen()), versatz = lasso.laenge;
     ctx.beginPath(); ctx.moveTo(R.x0 + p[ab][0] * R.w, R.y0 + p[ab][1] * R.h);
     for (let i = ab + 1; i < p.length; i++) {
       ctx.lineTo(R.x0 + p[i][0] * R.w, R.y0 + p[i][1] * R.h);
       lasso.laenge += Math.hypot((p[i][0] - p[i - 1][0]) * R.w, (p[i][1] - p[i - 1][1]) * R.h);
     }
-    ctx.stroke(); ctx.restore();
+    lassoStrich(ctx, versatz);
   }
   function innen(pfad, x, y) {               // Punkt im (geschlossenen) Lasso? Strahl nach rechts, Kreuzungen zaehlen
     let drin = false;
@@ -636,30 +661,29 @@
   function verschieben([x, y]) {
     const s = strich, dx = x - s.start[0], dy = y - s.start[1], adx = s.dx, ady = s.dy;
     if (dx === adx && dy === ady) return;
+    const R = rahmen(), Z = imStreifen(R);
+    const lage = () => {                     // Rechteck um Lasso und ausgewaehlte Striche der Schrift (px im Streifen)
+      const q = leer();
+      lasso.pfad.forEach(([px, py]) => umfassen(q, [Z.x0 + px * Z.w - 3, Z.y0 + py * Z.h - 3, Z.x0 + px * Z.w + 3, Z.y0 + py * Z.h + 3]));
+      s.paare.forEach(([, k]) => { if (!k.marker && !k.bild) umfassen(q, flaecheVon(k, Z)); });
+      return q;
+    };
+    const alt = lage();
     s.dx = dx; s.dy = dy;
     s.paare.forEach(([o, k]) => { k.pkte = o.pkte.map(([px, py]) => [px + dx, py + dy]); });
     lasso.pfad = s.pfad.map(([px, py]) => [px + dx, py + dy]);
     if (s.mbox) {
-      const [x0, y0, x1, y1] = s.mbox, r = s.mbox.rand, R = rahmen();
+      const [x0, y0, x1, y1] = s.mbox, r = s.mbox.rand;
       markerNeu(R.x0 + (Math.min(adx, dx) + x0) * R.w - r, R.y0 + (Math.min(ady, dy) + y0) * R.h - r,
         R.x0 + (Math.max(adx, dx) + x1) * R.w + r, R.y0 + (Math.max(ady, dy) + y1) * R.h + r, R);
     }
     if (s.bilder) bilderMalen();
-    malen('stift');
+    rechteckMalen(umfassen(alt, lage()), true, false, Z);   // Schrift: nur alte und neue Lage
+    leisteSetzen(R);
   }
-  function markerNeu(x0, y0, x1, y1, R) {    // Markerflaechen nur in diesem Rechteck (px der Flaeche) neu malen und mischen
+  function markerNeu(x0, y0, x1, y1, R) {    // Markerflaechen nur in diesem Rechteck (px des Folienbereichs) neu malen
     const Z = imStreifen(R), dx = Z.x0 - R.x0, dy = Z.y0 - R.y0;   // in px des Streifens
-    x0 += dx; x1 += dx; y0 += dy; y1 += dy; R = Z;
-    const X0 = Math.max(0, Math.floor(x0 * mr)), Y0 = Math.max(0, Math.floor(y0 * mr));   // aufs Pixelraster: keine Naehte
-    const X1 = Math.min(markerFlaeche.width, Math.ceil(x1 * mr)), Y1 = Math.min(markerFlaeche.height, Math.ceil(y1 * mr));
-    if (X1 <= X0 || Y1 <= Y0) return;
-    const x = X0 / mr, y = Y0 / mr, w = (X1 - X0) / mr, h = (Y1 - Y0) / mr;
-    markerEbenen.forEach((c, f) => {
-      c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip(); c.clearRect(x, y, w, h);
-      striche().forEach(s => { if (s.marker && s.farbe === f) zeichne(s, R); });
-      c.restore();
-    });
-    mischen(X0, Y0, X1 - X0, Y1 - Y0);
+    rechteckMalen([x0 + dx, y0 + dy, x1 + dx, y1 + dy], false, true, Z);
   }
 
   /* Auswahl-Leiste wie in Goodnotes: Unter einer fertigen Lasso-Auswahl (kein Platz: darueber, sonst unten im
