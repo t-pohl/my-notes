@@ -550,7 +550,8 @@
   /* Das Lasso nimmt einen Punkt erst, wenn er so weit (px) vom letzten entfernt ist. Bisher schiefgegangen: jede
      Meldung des Pencils als Punkt. Safari meldet ihn 240-mal je Sekunde auf einem Raster von 0,5 px; langsam gezogen
      zittert der Pfad darum hin und her, das Strichmuster wird entlang des Zickzacks gemessen, weisse und dunkle Stuecke
-     liegen uebereinander, und die Linie zerfaellt in Punkte und Krumen (Bildschirmaufnahme Dez. 2026). */
+     liegen uebereinander, und die Linie zerfaellt in Punkte und Krumen (Bildschirmaufnahme Dez. 2026). Den groesseren
+     Teil davon machten allerdings doppelte Meldungen (siehe frisch). */
   const LASSO_SCHRITT_PX = 3;
   function lassoStrich(c, pkte, versatz = 0) {   // Linie durch pkte (px) zweifarbig; versatz: Stelle im Muster am Anfang
     const T = LASSO_STRICH + LASSO_LUECKE, pfade = [new Path2D(), new Path2D()];   // [dunkel, weiss]
@@ -1227,7 +1228,7 @@
      ein Bild der Schriftflaeche um das Lasso: beim Absetzen (stueckweise gemalt) und fertig (neu gemalt). "Diagnose
      sichern" gibt das letzte Lasso als Datei (iPad: Teilen-Menue). Anlass: Die zweifarbige Linie zerfiel auf dem iPad
      trotz dreier Fixes, Chromium und WebKit unter Linux zeigen es nicht (Dez. 2026). */
-  const FASSUNG = 'tinte 2026-12-19 · Lasso: Muster selbst gerechnet, Punkte ab 3 px · Diagnose 1';
+  const FASSUNG = 'tinte 2026-12-19 · Lasso: Muster selbst gerechnet, Punkte ab 3 px, doppelte Meldungen weg · Diagnose 2';
   let letztesProtokoll = null;
   const diagnoseKnopf = diagnose && document.body.appendChild(Object.assign(document.createElement('button'), {
     type: 'button', textContent: 'Diagnose sichern', hidden: true,
@@ -1256,7 +1257,7 @@
   function protokollStart(e) {
     if (!diagnose) return;
     protokoll = {fassung: FASSUNG, zeit: new Date().toISOString(), ua: navigator.userAgent, rahmen: rahmen(),
-      flaeche: flaecheDaten(), meldungen: [], stuecke: [], malen: [], bilder: {}};
+      flaeche: flaecheDaten(), meldungen: [], stuecke: [], malen: [], bilder: {}, doppelt: 0};
     meldungMerken(e);
   }
   function meldungMerken(e) {
@@ -1288,7 +1289,7 @@
     letztesProtokoll = protokoll; protokoll = null;
     const p = letztesProtokoll, punkte = (p.bilder.gezogen || p.bilder.fertig || {pfad: []}).pfad.length;
     diagnose.textContent = `${FASSUNG}\nLasso: ${p.meldungen.length} Meldungen, ${punkte} Punkte, ` +
-      `${p.stuecke.length} Stuecke, ${p.malen.length}x ganz neu gemalt`;
+      `${p.stuecke.length} Stuecke, ${p.malen.length}x ganz neu gemalt, ${p.doppelt} doppelt`;
     diagnoseKnopf.hidden = false;
   }
   function ruhen(s) {                                      // nach jeder Bewegung des Strichs s
@@ -1578,7 +1579,22 @@
     }
     aufsetzen(e);
   });
+  /* Safari auf dem iPad liefert manche pointermove-Meldung des Pencils zweimal (gleiche Zeit, gleiche Punkte); die
+     zusammengefassten Punkte der zweiten Lieferung beginnen wieder bei den aelteren. Verarbeitet wird darum nur, was
+     neuer ist als die zuletzt verarbeitete Meldung (spaeter, oder gleich spaet an anderer Stelle: Tests erzeugen
+     synthetische Meldungen schneller, als WebKit die Zeit aufloest).
+     Bisher schiefgegangen: alles verarbeitet. Das Lasso lief bei jeder doppelten Meldung zurueck und wieder vor, weisse
+     und dunkle Stuecke seiner Linie lagen uebereinander (Lasso-Diagnose vom iPad, Dez. 2026: 126 von 271 Meldungen
+     doppelt, 232 Kehrtwenden im Pfad); gemalte Striche bekamen dieselben Rueckspruenge. */
+  let zuletzt = null;                                      // {t, x, y}: letzte verarbeitete Meldung des Strichs
+  function frisch(c) {
+    if (zuletzt && (c.timeStamp < zuletzt.t || (c.timeStamp === zuletzt.t && c.clientX === zuletzt.x && c.clientY === zuletzt.y)))
+      return false;
+    zuletzt = {t: c.timeStamp, x: c.clientX, y: c.clientY};
+    return true;
+  }
   function aufsetzen(e) {                                  // der Strich (Lasso, Radierer, ...) beginnt bei e
+    zuletzt = {t: e.timeStamp, x: e.clientX, y: e.clientY};
     if (werkzeug === 'lasso') {
       const p = pos(e);
       if (getroffen(p)) { anfassen(p); return; }           // in der Auswahl: verschieben
@@ -1617,10 +1633,12 @@
     if (an && werkzeug === 'lasso' && !strich && lasso && lasso.auswahl && e.pointerType === 'mouse')
       flaeche.classList.toggle('verschiebbar', getroffen(pos(e)));   // Maus: Zeiger zeigt, wo man anfassen kann
     if (!strich) return;
-    const liste = e.getCoalescedEvents ? e.getCoalescedEvents() : [], R = rahmen();
+    if (strich.lasso) meldungMerken(e);
+    const alle = e.getCoalescedEvents ? e.getCoalescedEvents() : [], liste = (alle.length ? alle : [e]).filter(frisch);
+    if (!liste.length) { if (protokoll) protokoll.doppelt++; return; }   // dieselbe Meldung noch einmal (Safari)
+    const R = rahmen();
     if (strich.verschieben) { verschieben(pos(e, R)); return; }
     if (strich.lasso) {
-      meldungMerken(e);
       const p = lasso.pfad, ab = p.length - 1;
       (liste.length ? liste : [e]).forEach(c => {
         const q = pos(c, R), [x, y] = p[p.length - 1];
