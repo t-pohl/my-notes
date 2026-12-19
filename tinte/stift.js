@@ -97,6 +97,7 @@
   let W = 1, H = 1;                          // Groesse des Folienbereichs (px); Punkte in "px der Flaeche" beziehen sich darauf
   let BW = 1, BH = 1, ST = 0, zr = 1;        // Streifen: Breite, Hoehe, oben (px im Inhalt des Blatts), Aufloesung
   let lasso = null;                          // {pfad: [[x, y] relativ], auswahl: Striche (null = wird noch gezogen), laenge}
+  let protokoll = null;                      // Diagnose des Lassos, das gerade gezogen wird (nur mit ?stift-diagnose)
   // Folien-Element -> Liste von Strichen {farbe, breite, pkte: [[x, y] relativ]}. Am Element, nicht an der Nummer:
   // eine eingefuegte tmp-Folie verschiebt die Nummern der Folien dahinter.
   const seiten = new Map(), folie = () => window.TafelFolien.folie();
@@ -428,6 +429,7 @@
   // (ebene 'stift' oder 'marker'; ohne Angabe alle, auch Bilder, z. B. nach Radieren, Rueckgaengig, Folienwechsel).
   // Der Streifen passt nicht mehr (anderes Blatt, weggescrollt, Groesse): neu setzen, dann alle Ebenen.
   function malen(ebene) {
+    if (protokoll) protokoll.malen.push({t: performance.now(), ebene: ebene || 'alle', streifen: streifenPasst() ? 'passt' : 'neu'});
     if (live && live !== strich) liveWeg();  // Strich vorbei (Rueckgaengig, Folienwechsel, Stift aus): gehoert zur Schrift
     if (!streifenPasst()) { streifenSetzen(); ebene = undefined; }
     const R = rahmen(), Z = imStreifen(R);   // R: Folienbereich (Leiste), Z: im Streifen (gemalt)
@@ -587,7 +589,10 @@
     lassoStrich(ctx, k);
   }
   function lassoWeiter(ab) {                 // nur die neuen Stuecke des Lassos; das Strichmuster setzt nahtlos fort
-    lasso.laenge = lassoStrich(ctx, lassoPunkte(imStreifen(rahmen()), ab), lasso.laenge);
+    const Z = imStreifen(rahmen()), versatz = lasso.laenge;
+    lasso.laenge = lassoStrich(ctx, lassoPunkte(Z, ab), versatz);
+    if (protokoll) protokoll.stuecke.push({t: performance.now(), ab, bis: lasso.pfad.length - 1, versatz, laenge: lasso.laenge,
+      x0: Z.x0, y0: Z.y0, w: Z.w, h: Z.h, ST, zr});
   }
   function innen(pfad, x, y) {               // Punkt im (geschlossenen) Lasso? Strahl nach rechts, Kreuzungen zaehlen
     let drin = false;
@@ -1216,6 +1221,76 @@
   const diagnose = /[?&]stift-diagnose\b/.test(location.search) && document.body.appendChild(Object.assign(
     document.createElement('div'), {style: 'position:fixed;left:8px;bottom:8px;z-index:9999;pointer-events:none;' +
       'background:rgba(0,0,0,.78);color:#fff;font:12px/1.4 ui-monospace,monospace;padding:6px 8px;border-radius:6px;white-space:pre'}));
+  /* Diagnose des Lassos (nur mit ?stift-diagnose): Das Kaestchen nennt die Fassung des Codes. Jedes Lasso wird
+     aufgezeichnet: alle Meldungen des Stifts (mit den zusammengefassten), die Punkte des Lassos, welche Punkte jeweils
+     zusammen gezeichnet wurden (lassoWeiter), wann die Schrift ganz neu gemalt wurde, die Groessen der Flaeche und je
+     ein Bild der Schriftflaeche um das Lasso: beim Absetzen (stueckweise gemalt) und fertig (neu gemalt). "Diagnose
+     sichern" gibt das letzte Lasso als Datei (iPad: Teilen-Menue). Anlass: Die zweifarbige Linie zerfiel auf dem iPad
+     trotz dreier Fixes, Chromium und WebKit unter Linux zeigen es nicht (Dez. 2026). */
+  const FASSUNG = 'tinte 2026-12-19 · Lasso: Muster selbst gerechnet, Punkte ab 3 px · Diagnose 1';
+  let letztesProtokoll = null;
+  const diagnoseKnopf = diagnose && document.body.appendChild(Object.assign(document.createElement('button'), {
+    type: 'button', textContent: 'Diagnose sichern', hidden: true,
+    style: 'position:fixed;left:8px;bottom:120px;z-index:9999;font:15px system-ui,sans-serif;padding:8px 12px;' +
+      'border-radius:8px;border:0;background:#0f3d4a;color:#fff'}));
+  if (diagnose) {
+    diagnose.textContent = FASSUNG;
+    diagnoseKnopf.addEventListener('click', async () => {
+      if (!letztesProtokoll) return;
+      const name = 'lasso-diagnose-' + new Date().toISOString().replace(/[:.]/g, '-') + '.json';
+      const datei = new File([JSON.stringify(letztesProtokoll)], name, {type: 'application/json'});
+      if (navigator.canShare && navigator.canShare({files: [datei]})) {
+        try { await navigator.share({files: [datei]}); return; } catch (e) { if (e.name === 'AbortError') return; }
+      }
+      const a = Object.assign(document.createElement('a'), {href: URL.createObjectURL(datei), download: name});
+      document.body.appendChild(a); a.click(); a.remove();
+    });
+  }
+  function flaecheDaten() {
+    const r = schriftFlaeche.getBoundingClientRect(), t = ctx.getTransform();
+    return {BW, BH, ST, zr, breite: schriftFlaeche.width, hoehe: schriftFlaeche.height,
+      rect: [r.left, r.top, r.width, r.height], transform: [t.a, t.b, t.c, t.d, t.e, t.f], lage: lage(),
+      css: getComputedStyle(schriftFlaeche).transform, zoom: zoom(), dpr: window.devicePixelRatio,
+      vv: vv ? [vv.scale, vv.offsetLeft, vv.offsetTop, vv.width, vv.height] : null};
+  }
+  function protokollStart(e) {
+    if (!diagnose) return;
+    protokoll = {fassung: FASSUNG, zeit: new Date().toISOString(), ua: navigator.userAgent, rahmen: rahmen(),
+      flaeche: flaecheDaten(), meldungen: [], stuecke: [], malen: [], bilder: {}};
+    meldungMerken(e);
+  }
+  function meldungMerken(e) {
+    if (!protokoll) return;
+    const l = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
+    protokoll.meldungen.push({typ: e.type, art: e.pointerType, t: e.timeStamp, x: e.clientX, y: e.clientY,
+      c: l.map(c => [c.timeStamp, c.clientX, c.clientY])});
+  }
+  function schnappschuss(name) {             // Bild der Schriftflaeche um das Lasso (px der Flaeche)
+    if (!protokoll || !lasso || !lasso.pfad.length) return;
+    const Z = imStreifen(rahmen()), k = lassoPunkte(Z), rand = 12;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    k.forEach(([x, y]) => { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); });
+    const X0 = Math.max(0, Math.floor((x0 - rand) * zr)), Y0 = Math.max(0, Math.floor((y0 - rand) * zr));
+    const X1 = Math.min(schriftFlaeche.width, Math.ceil((x1 + rand) * zr)), Y1 = Math.min(schriftFlaeche.height, Math.ceil((y1 + rand) * zr));
+    const w = Math.min(X1 - X0, 3000), h = Math.min(Y1 - Y0, 3000);
+    const bild = {x: X0, y: Y0, w, h, flaeche: flaecheDaten(), pfad: lasso.pfad.slice(), auswahl: lasso.auswahl ? lasso.auswahl.length : null};
+    if (w > 0 && h > 0) {
+      const c = Object.assign(document.createElement('canvas'), {width: w, height: h});
+      c.getContext('2d').drawImage(schriftFlaeche, X0, Y0, w, h, 0, 0, w, h);
+      try { bild.png = c.toDataURL('image/png'); } catch (e) { bild.fehler = String(e); }
+    }
+    protokoll.bilder[name] = bild;
+  }
+  function protokollEnde(e) {
+    if (!protokoll) return;
+    meldungMerken(e);
+    schnappschuss('fertig');
+    letztesProtokoll = protokoll; protokoll = null;
+    const p = letztesProtokoll, punkte = (p.bilder.gezogen || p.bilder.fertig || {pfad: []}).pfad.length;
+    diagnose.textContent = `${FASSUNG}\nLasso: ${p.meldungen.length} Meldungen, ${punkte} Punkte, ` +
+      `${p.stuecke.length} Stuecke, ${p.malen.length}x ganz neu gemalt`;
+    diagnoseKnopf.hidden = false;
+  }
   function ruhen(s) {                                      // nach jeder Bewegung des Strichs s
     const p = s.pkte[s.pkte.length - 1], R = rahmen();
     if (ruhe && Math.hypot((p[0] - ruhe.pkt[0]) * R.w, (p[1] - ruhe.pkt[1]) * R.h) <= RUHE_PX) return;   // zittert nur
@@ -1511,6 +1586,7 @@
       strich = {lasso: true, einfuegen: !(lasso && lasso.auswahl) && einfuegenWeg !== e};
       lasso = {pfad: [p], auswahl: null, laenge: 0};
       flaeche.classList.remove('verschiebbar');
+      protokollStart(e);
       malen('stift'); return;
     }
     if (werkzeug === 'radierer') {          // ein Wischen = ein Schritt fuers Rueckgaengigmachen (siehe absetzen)
@@ -1544,6 +1620,7 @@
     const liste = e.getCoalescedEvents ? e.getCoalescedEvents() : [], R = rahmen();
     if (strich.verschieben) { verschieben(pos(e, R)); return; }
     if (strich.lasso) {
+      meldungMerken(e);
       const p = lasso.pfad, ab = p.length - 1;
       (liste.length ? liste : [e]).forEach(c => {
         const q = pos(c, R), [x, y] = p[p.length - 1];
@@ -1593,11 +1670,13 @@
     if (strich && strich.lasso) {            // setzt man vor dem Startpunkt ab, schliesst sich das Lasso von selbst
       const p = lasso.pfad, R = rahmen(), getippt = p.every(([x, y]) => Math.hypot((x - p[0][0]) * R.w, (y - p[0][1]) * R.h) < 8);
       const b = getippt && bildBei(p[0]);
+      schnappschuss('gezogen');
       if (b) { lasso = {pfad: rechteck(b.pkte), auswahl: [b], laenge: 0}; malen('stift'); }   // Tipp auf ein Bild
       else {
         auswaehlen();
         if (getippt && strich.einfuegen && ablage) einfuegenZeigen(p[0]);
       }
+      protokollEnde(e);
     }
     else if (strich && strich.verschieben) { if (strich.dx || strich.dy) merken(strich.vorher); }
     else if (strich && strich.radierer) { if (strich.vorher.length !== striche().length) merken(strich.vorher); }
